@@ -2,7 +2,7 @@
 // chunk rebuilt after being streamed out looks exactly as it did before.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { S, TS, WH, mulberry32 } from './world.js';
+import { S, TS, WH, SPRING, mulberry32 } from './world.js';
 
 const DIRS = [
   [1, 0],
@@ -47,6 +47,8 @@ class Batch {
       e.ms.forEach((m, i) => mesh.setMatrixAt(i, m));
       if (e.cs.length === e.ms.length) e.cs.forEach((c, i) => mesh.setColorAt(i, c));
       mesh.computeBoundingSphere();
+      mesh.castShadow = !e.mat.transparent;
+      mesh.receiveShadow = true;
       group.add(mesh);
     }
     for (const [mat, list] of this.merged) {
@@ -54,6 +56,7 @@ class Batch {
       list.forEach((x) => x.dispose());
       const mesh = new THREE.Mesh(g, mat);
       mesh.userData.ownGeometry = true;
+      mesh.receiveShadow = true;
       group.add(mesh);
     }
   }
@@ -66,6 +69,9 @@ const FACE_TABLE = {
     ['plaque', 0.04],
     ['niches', 0.04],
     ['grate', 0.03],
+    ['door', 0.02],
+    ['bricked', 0.02],
+    ['skeleton', 0.012],
   ],
   quarry: [
     ['sconce', 0.045],
@@ -74,6 +80,9 @@ const FACE_TABLE = {
     ['bones', 0.05],
     ['rubble', 0.12],
     ['niches', 0.02],
+    ['door', 0.025],
+    ['bricked', 0.03],
+    ['skeleton', 0.02],
   ],
   roman: [
     ['niches', 0.5],
@@ -81,6 +90,8 @@ const FACE_TABLE = {
     ['plaque', 0.04],
     ['candleNiche', 0.05],
     ['grate', 0.02],
+    ['bricked', 0.03],
+    ['skeleton', 0.01],
   ],
   crypt: [
     ['sconce', 0.12],
@@ -89,6 +100,9 @@ const FACE_TABLE = {
     ['grate', 0.06],
     ['niches', 0.12],
     ['candleNiche', 0.03],
+    ['door', 0.04],
+    ['bricked', 0.02],
+    ['skeleton', 0.01],
   ],
 };
 const GRAFFITI_CHANCE = { ossuary: 0.03, quarry: 0.17, roman: 0.05, crypt: 0.04 };
@@ -98,11 +112,14 @@ const PEBBLES = { ossuary: 3, crypt: 3, quarry: 10, roman: 5 };
 const ROOTS = { ossuary: 0.03, crypt: 0.02, quarry: 0.25, roman: 0.1 };
 const TALL_BONES = { ossuary: 0.55, crypt: 0.3, quarry: 0, roman: 0 };
 const DEAD_ENDS = {
-  ossuary: ['skullPile', 'skullPile', 'shrine'],
-  quarry: ['collapse', 'collapse', 'skullPile'],
-  roman: ['shrine', 'skullPile', 'tomb'],
-  crypt: ['tomb', 'tomb', 'skullPile'],
+  ossuary: ['skullPile', 'skullPile', 'shrine', 'explorer'],
+  quarry: ['collapse', 'collapse', 'skullPile', 'explorer', 'explorer'],
+  roman: ['shrine', 'skullPile', 'tomb', 'explorer'],
+  crypt: ['tomb', 'tomb', 'skullPile', 'explorer'],
 };
+const STALACTITES = { ossuary: 0.04, crypt: 0.08, quarry: 0.3, roman: 0.06 };
+const MIST = { ossuary: 0.3, crypt: 0.4, quarry: 0.7, roman: 0.5 };
+const CURB = { ossuary: true, crypt: true, quarry: false, roman: true };
 
 export function buildChunk(world, ch, A, marks = []) {
   const { cx, cz, style } = ch;
@@ -117,6 +134,7 @@ export function buildChunk(world, ch, A, marks = []) {
   const flames = [];
   const lights = [];
   const obstacles = [];
+  const puddles = [];
   const ox = cx * S;
   const oz = cz * S;
   const W = (gx, gz) => world.isWall(gx, gz);
@@ -152,9 +170,14 @@ export function buildChunk(world, ch, A, marks = []) {
   const midZ = (oz + (S - 1) / 2) * TS;
   const floor = new THREE.Mesh(G.floor, MT.floor[style]);
   floor.position.set(midX, 0, midZ);
-  const ceil = new THREE.Mesh(G.ceil, MT.ceil);
-  ceil.position.set(midX, WH, midZ);
-  group.add(floor, ceil);
+  floor.receiveShadow = true;
+  group.add(floor, buildVault(world, ox, oz, MT.vault[style]));
+  if (chance(MIST[style])) {
+    const mist = new THREE.Mesh(A.mistGeo, A.mistMat);
+    mist.position.set(midX, rand(0.12, 0.3), midZ);
+    mist.renderOrder = 4;
+    group.add(mist);
+  }
 
   // ---------------------------------------------------------------- walls
   for (let lz = 0; lz < S; lz++) {
@@ -212,9 +235,9 @@ export function buildChunk(world, ch, A, marks = []) {
         for (let a = 0; a <= Math.PI + 0.01; a += Math.PI / 8) at(Math.cos(a) * 0.62, 0.5 + Math.sin(a) * 0.62, 0.05, (x, y, z) => skull(x, y, z, ry, 0.82));
       }
       if (chance(TALL_BONES[style])) {
-        at(0, 2.05, 0.012, (x, y, z) => B.add(G.boneUpper, MT.bone, M(x, y, z, ry)));
-        at(0, 2.535, 0.15, (x, y, z) => B.add(G.ledge, MT.stone, M(x, y, z, ry)));
-        for (let s = -0.9; s <= 0.91; s += 0.225) if (!chance(0.15)) at(s, 2.57, 0.13, (x, y, z) => skull(x, y, z, ry, rand(0.88, 1.05)));
+        at(0, 2.0, 0.012, (x, y, z) => B.add(G.boneUpper, MT.bone, M(x, y, z, ry)));
+        at(0, 2.435, 0.15, (x, y, z) => B.add(G.ledge, MT.stone, M(x, y, z, ry)));
+        for (let s = -0.9; s <= 0.91; s += 0.225) if (!chance(0.15)) at(s, 2.47, 0.13, (x, y, z) => skull(x, y, z, ry, rand(0.85, 1.0)));
         if (chance(0.5)) for (let s = -0.75; s <= 0.76; s += 0.3) at(s, 2.0, 0.05, (x, y, z) => skull(x, y, z, ry, 0.85));
       }
     } else if (kind === 'sconce') {
@@ -269,6 +292,20 @@ export function buildChunk(world, ch, A, marks = []) {
       at(0, y, 0.004, (x, yy, z) => B.add(G.unitPlane, MT.void, M(x, yy, z, ry, 0.92, 0.74, 1)));
       at(0, y, 0, (x, yy, z) => B.add(G.grate, MT.iron, M(x, yy, z, ry)));
       at(0, y, 0.04, (x, yy, z) => B.add(G.block, MT.darkStone, M(x, yy - 0.4, z, ry, 1.02, 0.08, 0.1)));
+    } else if (kind === 'door' || kind === 'bricked') {
+      at(0, 0, 0.1, (x, y, z) => B.add(G.arch, MT.arch, M(x, y, z, ry, 0.5, 0.85, 0.6)));
+      if (kind === 'door') {
+        at(0, 1.15, 0.04, (x, y, z) => B.add(G.doorLeaf, MT.door, M(x, y, z, ry, 1, 2.3 / 2.1, 1)));
+        at(0, 0, 0.04, (x, y, z) => B.add(G.doorIron, MT.iron, M(x, y, z, ry, 1, 1.1, 1)));
+        at(0, 0.03, 0.12, (x, y, z) => B.add(G.block, MT.darkStone, M(x, y, z, ry, 1.2, 0.06, 0.2)));
+      } else {
+        at(0, 1.15, 0.03, (x, y, z) => B.add(G.unitPlane, MT.brick, M(x, y, z, ry, 1.06, 2.3, 1)));
+        for (let k = 0; k < 4; k++) at(rand(-0.6, 0.6), 0.03, rand(0.2, 0.5), (x, y, z) => B.add(G.block, MT.brick, M(x, y, z, rand(0, 6), 0.2, 0.06, 0.1, rand(-0.3, 0.3))));
+      }
+    } else if (kind === 'skeleton') {
+      const s = rand(-0.5, 0.5);
+      at(s, 0, 0.08, (x, y, z) => B.add(G.skeleton, MT.skull, M(x, y, z, ry + rand(-0.2, 0.2))));
+      if (chance(0.5)) at(s + 0.55, 0, 0.3, (x, y, z) => B.add(G.lantern, MT.iron, M(x, y, z, rand(0, 6), 1, 1, 1, 0, chance(0.5) ? Math.PI / 2 : 0)));
     } else if (kind === 'rubble') {
       const n = 5 + Math.floor(rng() * 7);
       for (let k = 0; k < n; k++) at(rand(-1, 1), 0.04, rand(0.1, 0.55), (x, y, z) => rock(x, y, z, rand(0.6, 2.4), MT.pale));
@@ -278,8 +315,9 @@ export function buildChunk(world, ch, A, marks = []) {
       const sc = rand(0.55, 0.9);
       at(rand(-0.6, 0.6), rand(1.0, 1.8), 0.01, (x, y, z) => B.decal(pick(G.graffiti), MT.graffiti, M(x, y, z, ry, sc)));
     }
-    // cobweb where wall meets ceiling
-    if (chance(0.07)) at(rand(-0.8, 0.8), WH - 0.32, 0.32, (x, y, z) => B.add(G.unitPlane, MT.web, M(x, y, z, ry + Math.PI, rand(0.8, 1.2), rand(0.8, 1.2), 1, -Math.PI / 4)));
+    if (CURB[style]) at(0, 0.07, 0.08, (x, y, z) => B.add(G.curb, MT.stone, M(x, y, z, ry)));
+    // cobweb where the wall meets the vault
+    if (chance(0.08)) at(rand(-0.8, 0.8), SPRING + 0.3, 0.3, (x, y, z) => B.add(G.unitPlane, MT.web, M(x, y, z, ry + Math.PI, rand(0.8, 1.2), rand(0.8, 1.2), 1, -Math.PI / 4)));
   }
 
   // ---------------------------------------------------------------- dead ends
@@ -297,6 +335,19 @@ export function buildChunk(world, ch, A, marks = []) {
         skull(bx + rand(-spread, spread), layer * 0.15, bz + rand(-spread, spread), ry + rand(-1, 1), rand(0.85, 1.05), rand(-0.4, 0.4));
       }
       for (let k = 0; k < 6; k++) bone(bx + rand(-0.6, 0.6), 0.03, bz + rand(-0.6, 0.6), rand(0, 6), rand(0.8, 1.1), rand(-0.2, 0.2));
+    } else if (kind === 'explorer') {
+      // someone else who got lost, slumped against the back wall
+      const kx = gx * TS - dx * 1.1;
+      const kz = gz * TS - dz * 1.1;
+      B.add(G.skeleton, MT.skull, M(kx, 0, kz, ry + rand(-0.25, 0.25)));
+      const sx = dz;
+      const sz = dx;
+      B.add(G.lantern, MT.iron, M(bx + sx * 0.5 + dx * 0.3, 0, bz + sz * 0.5 + dz * 0.3, rand(0, 6), 1, 1, 1, 0, chance(0.6) ? Math.PI / 2 : 0));
+      B.add(G.satchel, MT.leather, M(bx - sx * 0.5 + dx * 0.15, 0, bz - sz * 0.5 + dz * 0.15, ry + rand(-0.8, 0.8)));
+      if (chance(0.6)) B.add(G.rope, MT.rope, M(bx - sx * 0.3 + dx * 0.9, 0, bz - sz * 0.3 + dz * 0.9, rand(0, 6)));
+      // last words scratched on the wall
+      const gi = pick([3, 4, 7, 9]);
+      B.decal(G.graffiti[gi], MT.graffiti, M(gx * TS - dx * (TS / 2 - 0.012) + sx * rand(-0.5, 0.5), rand(1.0, 1.5), gz * TS - dz * (TS / 2 - 0.012) + sz * rand(-0.5, 0.5), ry, rand(0.6, 0.8)));
     } else if (kind === 'collapse') {
       for (let k = 0; k < 18; k++) {
         const a = rand(0, Math.PI * 2);
@@ -366,16 +417,33 @@ export function buildChunk(world, ch, A, marks = []) {
         for (let k = 0; k < n; k++) bone(x + rand(-1, 1), 0.03, z + rand(-1, 1), rand(0, 6), rand(0.8, 1.1), rand(-0.1, 0.1));
         if (chance(0.3)) skull(x + rand(-0.9, 0.9), 0, z + rand(-0.9, 0.9), rand(0, 6), 0.95, rand(-0.5, 0.5), rand(-0.8, 0.8));
       }
-      if (chance(PUDDLES[style])) B.add(G.puddle, MT.puddle, M(x + rand(-0.6, 0.6), 0.006, z + rand(-0.6, 0.6), rand(0, 3), rand(0.7, 1.6), 1, rand(0.5, 1.1)));
+      if (chance(PUDDLES[style])) {
+        const px = x + rand(-0.6, 0.6);
+        const pz = z + rand(-0.6, 0.6);
+        B.add(G.puddle, MT.puddle, M(px, 0.006, pz, rand(0, 3), rand(0.7, 1.6), 1, rand(0.5, 1.1)));
+        puddles.push(new THREE.Vector3(px, 0.008, pz));
+      }
+      if (chance(STALACTITES[style])) {
+        const n = 3 + Math.floor(rng() * 8);
+        const sx0 = x + rand(-0.6, 0.6);
+        const sz0 = z + rand(-0.6, 0.6);
+        for (let k = 0; k < n; k++) {
+          const px = sx0 + rand(-0.4, 0.4);
+          const pz = sz0 + rand(-0.4, 0.4);
+          const len = rand(0.04, 0.28);
+          B.add(G.stalactite, MT.calcite, M(px, world.ceilingAt(px, pz) + 0.02, pz, 0, rand(0.6, 1.3), len, rand(0.6, 1.3)));
+        }
+        puddles.push(new THREE.Vector3(sx0, 0.008, sz0));
+      }
       if (chance(ROOTS[style])) {
         const n = 3 + Math.floor(rng() * 5);
         const rx = x + rand(-0.8, 0.8);
         const rz = z + rand(-0.8, 0.8);
-        for (let k = 0; k < n; k++) B.add(G.root, MT.root, M(rx + rand(-0.3, 0.3), WH, rz + rand(-0.3, 0.3), rand(0, 6), rand(0.6, 1.4), rand(0.25, 1.1), rand(0.6, 1.4), rand(-0.15, 0.15), rand(-0.15, 0.15)));
+        for (let k = 0; k < n; k++) B.add(G.root, MT.root, M(rx + rand(-0.3, 0.3), world.ceilingAt(rx, rz) + 0.05, rz + rand(-0.3, 0.3), rand(0, 6), rand(0.6, 1.4), rand(0.25, 1.1), rand(0.6, 1.4), rand(-0.15, 0.15), rand(-0.15, 0.15)));
       }
       if (style === 'quarry' && !roomTile) {
-        if (wE && wW && !wN && !wS) B.decal(G.sootStrip, MT.soot, M(x, WH - 0.01, z, 0));
-        else if (wN && wS && !wE && !wW) B.decal(G.sootStrip, MT.soot, M(x, WH - 0.01, z, Math.PI / 2));
+        if (wE && wW && !wN && !wS) B.decal(G.sootStrip, MT.soot, M(x, WH - 0.03, z, 0));
+        else if (wN && wS && !wE && !wW) B.decal(G.sootStrip, MT.soot, M(x, WH - 0.03, z, Math.PI / 2));
       }
       if (nWalls === 3 && !roomTile) decorateDeadEnd(gx, gz);
     }
@@ -465,7 +533,7 @@ export function buildChunk(world, ch, A, marks = []) {
       B.add(G.wellRim, MT.stone, M(rx, 0, rz));
       B.add(G.disc, MT.void, M(rx, 0.7, rz));
       const hole = new THREE.Mesh(G.disc, MT.void);
-      hole.position.set(rx, WH - 0.005, rz);
+      hole.position.set(rx, WH - 0.24, rz);
       hole.rotation.x = Math.PI;
       const shaft = new THREE.Mesh(G.beam, MT.beam);
       shaft.position.set(rx, WH / 2, rz);
@@ -484,6 +552,27 @@ export function buildChunk(world, ch, A, marks = []) {
       for (let k = 0; k < 3; k++) B.add(G.columnDrum, MT.stone, M(rx + rand(-1.5, 1.5), 0.27, rz + rand(-1.5, 1.5), rand(0, 6), 1, 1, 1, Math.PI / 2));
       light(rx + 1.4, 2.2, rz, 'room');
       block(rx, rz, 1.1, 1.1);
+    } else if (t === 'monument') {
+      B.add(G.obelisk, MT.stone, M(rx, 0, rz, turn));
+      for (let k = 0; k < 4; k++) {
+        const a = turn + (k * Math.PI) / 2;
+        B.decal(pick(G.plaques), MT.plaque, M(rx + Math.sin(a) * 0.556, 0.25, rz + Math.cos(a) * 0.556, a, 0.9));
+        candles(rx + Math.sin(a + 0.785) * 0.95, rz + Math.cos(a + 0.785) * 0.95, 3);
+      }
+      for (let k = 0; k < 6; k++) skull(rx + rand(-0.5, 0.5), 0.5, rz + rand(-0.5, 0.5), rand(0, 6), 0.9);
+      light(rx + 1.0, 1.6, rz + 0.5, 'room');
+      block(rx, rz, 0.6, 0.6);
+    } else if (t === 'lamp') {
+      // a tall stone memorial lamp, burning in a basin
+      B.add(G.lampPost, MT.stone, M(rx, 0, rz));
+      flame(rx, 1.62, rz, 0.9, 1.1);
+      flame(rx + 0.12, 1.55, rz - 0.08, 0.5, 0.7);
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        skull(rx + Math.sin(a) * 0.95, 0, rz + Math.cos(a) * 0.95, a, 0.95);
+      }
+      light(rx, 1.9, rz, 'room');
+      block(rx, rz, 0.34, 0.34);
     } else if (t === 'shrine') {
       B.add(G.block, MT.stone, M(rx, 0.15, rz, turn, 1.0, 0.3, 1.0));
       let y = 0.3;
@@ -548,6 +637,7 @@ export function buildChunk(world, ch, A, marks = []) {
     group,
     lights,
     obstacles,
+    puddles,
     dispose() {
       group.traverse((o) => {
         if (o.isInstancedMesh) o.dispose();
@@ -555,4 +645,48 @@ export function buildChunk(world, ch, A, marks = []) {
       });
     },
   };
+}
+
+// One merged mesh for every vaulted ceiling tile in the chunk (facing down).
+const VN = 8;
+function buildVault(world, ox, oz, material) {
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (let lz = 0; lz < S; lz++) {
+    for (let lx = 0; lx < S; lx++) {
+      const i = ox + lx;
+      const j = oz + lz;
+      if (world.isWall(i, j)) continue;
+      const base = pos.length / 3;
+      for (let b = 0; b <= VN; b++) {
+        for (let a = 0; a <= VN; a++) {
+          const u = (a / VN - 0.5) * TS;
+          const v = (b / VN - 0.5) * TS;
+          const x = i * TS + u;
+          const z = j * TS + v;
+          pos.push(x, world.vaultHeight(i, j, u, v), z);
+          uv.push(x / TS, z / TS);
+        }
+      }
+      for (let b = 0; b < VN; b++) {
+        for (let a = 0; a < VN; a++) {
+          const p0 = base + b * (VN + 1) + a;
+          const p1 = p0 + 1;
+          const p2 = p0 + VN + 1;
+          const p3 = p2 + 1;
+          idx.push(p0, p1, p2, p1, p3, p2);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, material);
+  mesh.userData.ownGeometry = true;
+  mesh.receiveShadow = true;
+  return mesh;
 }

@@ -794,3 +794,40 @@ export function chalkMarkTexture(n) {
   roughen(ctx, 0, 0, 256, 256, 3000);
   return toTexture(c, { repeat: false });
 }
+
+export function brickTextures() {
+  return stoneBlocks({ size: 256, rowH: 16, minW: 34, maxW: 40, mortar: 3, hue: [8, 20], sat: [25, 40], light: [20, 32], grout: '#1a1410' });
+}
+
+// Vertical oak planks for old doors.
+export function doorTexture() {
+  const [c, ctx] = makeCanvas(256, 512);
+  const planks = 5;
+  for (let k = 0; k < planks; k++) {
+    const x = (k * 256) / planks;
+    ctx.fillStyle = `hsl(28,${rnd(30, 45)}%,${rnd(14, 22)}%)`;
+    ctx.fillRect(x, 0, 256 / planks, 512);
+    for (let g = 0; g < 14; g++) {
+      ctx.strokeStyle = `rgba(0,0,0,${rnd(0.1, 0.35)})`;
+      ctx.lineWidth = rnd(0.5, 2);
+      ctx.beginPath();
+      let gx = x + rnd(2, 256 / planks - 2);
+      ctx.moveTo(gx, 0);
+      for (let y = 0; y <= 512; y += 32) {
+        gx += rnd(-1.5, 1.5);
+        ctx.lineTo(gx, y);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(x, 0, 3, 512);
+  }
+  blotches(ctx, 0, 0, 256, 512, 40, 0.3);
+  // rot creeping up from the floor
+  const g = ctx.createLinearGradient(0, 512, 0, 380);
+  g.addColorStop(0, 'rgba(10,8,4,0.8)');
+  g.addColorStop(1, 'rgba(10,8,4,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 380, 256, 132);
+  return toTexture(c);
+}

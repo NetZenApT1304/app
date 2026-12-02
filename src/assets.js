@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TEX from './textures.js';
-import { S, TS, WH } from './world.js';
+import { S, TS, WH, SPRING } from './world.js';
 
 function withColor(geo, color) {
   const c = new THREE.Color(color);
@@ -73,7 +73,7 @@ function bracketGeometry() {
 function archGeometry() {
   const w = TS / 2;
   const t = 0.2;
-  const spring = 2.15;
+  const spring = SPRING;
   const top = WH - 0.01;
   const depth = 0.32;
   const h = top - spring;
@@ -172,6 +172,141 @@ function atlasPlane(w, h, cols, rows, k) {
   return g;
 }
 
+
+// Cylinder "bone" between two points, with knobbly ends.
+function bonePart(a, b, r, color = 0xd2c3a0) {
+  const A = new THREE.Vector3(...a);
+  const B = new THREE.Vector3(...b);
+  const len = A.distanceTo(B);
+  const parts = [new THREE.CylinderGeometry(r, r * 1.1, len, 6)];
+  for (const y of [-len / 2, len / 2]) {
+    const k = new THREE.SphereGeometry(r * 1.7, 6, 4);
+    k.translate(0, y, 0);
+    parts.push(k);
+  }
+  const g = mergeGeometries(parts);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+  g.applyQuaternion(q);
+  g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+  return withColor(g, color);
+}
+
+// A skeleton slumped against a wall (its back to -Z), legs stretched out along +Z.
+function skeletonGeometry(skull) {
+  const parts = [];
+  const head = skull.clone();
+  head.rotateX(0.55);
+  head.rotateZ(0.25);
+  head.translate(0.02, 0.7, 0.1);
+  parts.push(head);
+  for (let k = 0; k < 7; k++) {
+    const v = new THREE.BoxGeometry(0.045, 0.035, 0.045);
+    v.translate(0, 0.27 + k * 0.055, 0.12 - k * 0.012);
+    parts.push(withColor(v, 0xc8b894));
+  }
+  for (let k = 0; k < 5; k++) {
+    const r = 0.12 - Math.abs(k - 1.5) * 0.012;
+    const rib = new THREE.TorusGeometry(r, 0.009, 4, 10, Math.PI * 1.15);
+    rib.rotateX(Math.PI / 2);
+    rib.rotateY(-Math.PI * 0.07);
+    rib.translate(0, 0.43 + k * 0.045, 0.11 + r * 0.25 - k * 0.012);
+    parts.push(withColor(rib, 0xd2c3a0));
+  }
+  const pelvis = new THREE.SphereGeometry(0.12, 8, 5);
+  pelvis.scale(1, 0.45, 0.7);
+  pelvis.translate(0, 0.17, 0.15);
+  parts.push(withColor(pelvis, 0xc8b894));
+  for (const s of [-1, 1]) {
+    parts.push(bonePart([s * 0.09, 0.12, 0.2], [s * 0.13, 0.11, 0.62], 0.022)); // femur
+    parts.push(bonePart([s * 0.13, 0.1, 0.64], [s * 0.15 + 0.02, 0.05, 1.02], 0.018)); // shin
+    const foot = new THREE.BoxGeometry(0.07, 0.04, 0.14);
+    foot.rotateX(-0.6);
+    foot.translate(s * 0.16 + 0.02, 0.06, 1.08);
+    parts.push(withColor(foot, 0xc8b894));
+    parts.push(bonePart([s * 0.17, 0.62, 0.08], [s * 0.21, 0.36, 0.14], 0.017)); // upper arm
+    parts.push(bonePart([s * 0.21, 0.34, 0.15], [s * (s < 0 ? 0.26 : 0.08), 0.06, s < 0 ? 0.32 : 0.36], 0.013)); // forearm
+  }
+  const shoulders = bonePart([-0.17, 0.63, 0.08], [0.17, 0.63, 0.08], 0.012);
+  parts.push(shoulders);
+  return mergeGeometries(parts);
+}
+
+function lanternGeometry() {
+  const base = new THREE.CylinderGeometry(0.07, 0.07, 0.03, 8);
+  base.translate(0, 0.015, 0);
+  const glass = new THREE.CylinderGeometry(0.055, 0.055, 0.14, 8, 1, true);
+  glass.translate(0, 0.1, 0);
+  const cap = new THREE.ConeGeometry(0.075, 0.06, 8);
+  cap.translate(0, 0.2, 0);
+  const ring = new THREE.TorusGeometry(0.035, 0.006, 4, 10);
+  ring.translate(0, 0.25, 0);
+  const bars = [];
+  for (let k = 0; k < 4; k++) {
+    const b = new THREE.CylinderGeometry(0.005, 0.005, 0.15, 4);
+    const a = (k / 4) * Math.PI * 2;
+    b.translate(Math.cos(a) * 0.06, 0.1, Math.sin(a) * 0.06);
+    bars.push(b);
+  }
+  return mergeGeometries([base, glass, cap, ring, ...bars]);
+}
+
+function satchelGeometry() {
+  const body = new THREE.BoxGeometry(0.32, 0.22, 0.1);
+  body.translate(0, 0.11, 0);
+  const flap = new THREE.BoxGeometry(0.33, 0.12, 0.11);
+  flap.translate(0, 0.18, 0.005);
+  const strap = new THREE.TorusGeometry(0.2, 0.012, 4, 16, Math.PI);
+  strap.rotateX(-Math.PI / 2 + 0.2);
+  strap.translate(0, 0.02, 0.2);
+  return mergeGeometries([body, flap, strap]);
+}
+
+function ropeGeometry() {
+  const loops = [];
+  for (let k = 0; k < 4; k++) {
+    const t = new THREE.TorusGeometry(0.16 - k * 0.012, 0.022, 5, 18);
+    t.rotateX(Math.PI / 2);
+    t.translate(0, 0.022 + k * 0.035, 0);
+    loops.push(t);
+  }
+  return mergeGeometries(loops);
+}
+
+// Studded door leaf with iron straps, a ring pull and a keyhole plate, facing +Z.
+function doorIronGeometry() {
+  const parts = [];
+  for (const y of [0.3, 1.05, 1.8]) {
+    const band = new THREE.BoxGeometry(1.0, 0.07, 0.02);
+    band.translate(0, y, 0.05);
+    parts.push(band);
+    for (let k = 0; k < 6; k++) {
+      const stud = new THREE.SphereGeometry(0.014, 5, 3);
+      stud.translate(-0.42 + k * 0.17, y, 0.06);
+      parts.push(stud);
+    }
+  }
+  const ring = new THREE.TorusGeometry(0.06, 0.009, 5, 12);
+  ring.translate(0.3, 0.95, 0.07);
+  const plate = new THREE.BoxGeometry(0.08, 0.14, 0.015);
+  plate.translate(0.3, 1.1, 0.05);
+  parts.push(ring, plate);
+  return mergeGeometries(parts);
+}
+
+function obeliskGeometry() {
+  const plinth = new THREE.BoxGeometry(1.1, 0.5, 1.1);
+  plinth.translate(0, 0.25, 0);
+  const step = new THREE.BoxGeometry(0.8, 0.2, 0.8);
+  step.translate(0, 0.6, 0);
+  const shaft = new THREE.CylinderGeometry(0.17, 0.3, 1.9, 4, 1);
+  shaft.rotateY(Math.PI / 4);
+  shaft.translate(0, 0.7 + 0.95, 0);
+  const tip = new THREE.ConeGeometry(0.24, 0.3, 4);
+  tip.rotateY(Math.PI / 4);
+  tip.translate(0, 2.6 + 0.15, 0);
+  return mergeGeometries([plinth.toNonIndexed(), step.toNonIndexed(), shaft.toNonIndexed(), tip.toNonIndexed()]);
+}
+
 export function createAssets(fogDensity) {
   const tex = {
     masonry: TEX.wallTextures(),
@@ -190,6 +325,8 @@ export function createAssets(fogDensity) {
     graffiti: TEX.graffitiAtlas(),
     web: TEX.cobwebTexture(),
     soot: TEX.sootLineTexture(),
+    brick: TEX.brickTextures(),
+    door: TEX.doorTexture(),
   };
   tex.flameHalo.colorSpace = THREE.NoColorSpace;
   for (const t of [tex.masonry.map, tex.masonry.bump]) t.repeat.set(1, 1.2);
@@ -216,6 +353,18 @@ export function createAssets(fogDensity) {
       quarry: std({ map: tex.dirt.map, bumpMap: tex.dirt.bump, bumpScale: 2, color: 0xc0b0a0, roughness: 1 }),
       roman: std({ map: tex.dirt.map, bumpMap: tex.dirt.bump, bumpScale: 2, color: 0xa08c78, roughness: 1 }),
     },
+    vault: {
+      ossuary: std({ map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2, color: 0x7a6e60, side: THREE.FrontSide }),
+      crypt: std({ map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2, color: 0x9a8e7e }),
+      quarry: std({ map: tex.rough.map, bumpMap: tex.rough.bump, bumpScale: 4, color: 0xa89c86, roughness: 1 }),
+      roman: std({ map: tex.plaster.map, bumpMap: tex.plaster.bump, bumpScale: 2, color: 0xb0a088 }),
+    },
+    brick: std({ map: tex.brick.map, bumpMap: tex.brick.bump, bumpScale: 2, color: 0xb09080 }),
+    door: std({ map: tex.door, roughness: 0.85 }),
+    leather: std({ color: 0x3a2414, roughness: 0.7 }),
+    rope: std({ color: 0x8a7450, roughness: 1 }),
+    calcite: std({ color: 0xd8d0c0, roughness: 0.4 }),
+    ripple: new THREE.MeshBasicMaterial({ color: 0x9a8a70, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
     ceil: std({ map: tex.ceil.map, bumpMap: tex.ceil.bump, bumpScale: 3, color: 0x9a8a78, roughness: 1 }),
     arch: std({ map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2, color: 0xa09482 }),
     bone: std({ map: tex.bone.map, bumpMap: tex.bone.bump, bumpScale: 4, roughness: 0.85 }),
@@ -257,7 +406,7 @@ export function createAssets(fogDensity) {
     arch: archGeometry(),
     timber: timberGeometry(),
     bonePlane: new THREE.PlaneGeometry(TS - 0.42, 1.5),
-    boneUpper: new THREE.PlaneGeometry(TS - 0.42, 0.9),
+    boneUpper: new THREE.PlaneGeometry(TS - 0.42, 0.8),
     ledge: new THREE.BoxGeometry(TS - 0.42, 0.07, 0.3),
     rock: new THREE.DodecahedronGeometry(0.13, 0),
     pebble: new THREE.OctahedronGeometry(0.04, 0),
@@ -320,10 +469,44 @@ export function createAssets(fogDensity) {
       8
     ),
     columnDrum: new THREE.CylinderGeometry(0.27, 0.27, 0.9, 12),
+    skeleton: null,
+    lantern: lanternGeometry(),
+    satchel: satchelGeometry(),
+    rope: ropeGeometry(),
+    doorLeaf: new THREE.BoxGeometry(1.0, 2.1, 0.08),
+    doorIron: doorIronGeometry(),
+    obelisk: obeliskGeometry(),
+    stalactite: (() => {
+      const g = new THREE.ConeGeometry(0.03, 1, 5);
+      g.rotateX(Math.PI);
+      g.translate(0, -0.5, 0);
+      return g;
+    })(),
+    curb: new THREE.BoxGeometry(TS - 0.02, 0.14, 0.16),
+    lampPost: lathe(
+      [
+        [0, 0],
+        [0.32, 0],
+        [0.32, 0.12],
+        [0.2, 0.2],
+        [0.12, 0.35],
+        [0.1, 1.1],
+        [0.16, 1.2],
+        [0.34, 1.32],
+        [0.36, 1.42],
+        [0.3, 1.42],
+        [0.0, 1.38],
+      ],
+      14
+    ),
+    ripple: flat(new THREE.RingGeometry(0.8, 1, 20)),
+
     sootStrip: flat(new THREE.PlaneGeometry(0.4, TS)).rotateX(Math.PI),
     plaques: TEX.PLAQUES.map((_, k) => atlasPlane(0.7, 0.35, 2, 4, k)),
     graffiti: Array.from({ length: TEX.GRAFFITI_COUNT }, (_, k) => atlasPlane(1, 1, 4, 4, k)),
   };
+
+  geo.skeleton = skeletonGeometry(geo.skull);
 
   // Billboarded, flickering flames drawn in one call per chunk.
   const flameMat = new THREE.ShaderMaterial({
@@ -359,6 +542,49 @@ export function createAssets(fogDensity) {
     blending: THREE.AdditiveBlending,
   });
 
+
+  // Low mist drifting over the floor. Noise is in world space so it flows seamlessly between
+  // chunks; brightness falls off from the viewer so it only shows near the torch.
+  const mistMat = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, fogDensity: { value: fogDensity } },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      varying float vDist;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        vec4 mv = viewMatrix * wp;
+        vDist = length(mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float time;
+      uniform float fogDensity;
+      varying vec3 vWorld;
+      varying float vDist;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+      void main() {
+        vec2 p = vWorld.xz * 0.32;
+        float n = fbm(p + vec2(time * 0.05, time * 0.03)) * 0.6 + fbm(p * 1.7 - vec2(time * 0.04, -time * 0.02)) * 0.4;
+        n = smoothstep(0.42, 0.85, n);
+        float lit = 1.0 / (1.0 + vDist * vDist * 0.12);
+        float near = smoothstep(0.4, 1.6, vDist);
+        float f = vDist * fogDensity;
+        float a = n * lit * near * exp(-f * f) * 0.55;
+        gl_FragColor = vec4(vec3(0.75, 0.62, 0.48) * a, a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const mistGeo = new THREE.PlaneGeometry(S * TS, S * TS, 1, 1);
+  mistGeo.rotateX(-Math.PI / 2);
+
   const chalkCache = new Map();
   function chalkMaterial(n) {
     if (!chalkCache.has(n)) {
@@ -367,5 +593,5 @@ export function createAssets(fogDensity) {
     return chalkCache.get(n);
   }
 
-  return { tex, mat, geo, flameMat, chalkMaterial };
+  return { tex, mat, geo, flameMat, mistMat, mistGeo, chalkMaterial };
 }

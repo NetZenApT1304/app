@@ -53,6 +53,8 @@ renderer.toneMappingExposure = 1.1;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFoveation(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -90,6 +92,13 @@ function makeTorch() {
   flame.add(glow, f1, f2);
   const light = new THREE.PointLight(0xff9a3c, 26, 20, 2);
   light.position.y = 0.55;
+  // Desktop only: real shadows from the torch. Turned off in VR to keep the frame rate up.
+  light.castShadow = true;
+  light.shadow.mapSize.set(512, 512);
+  light.shadow.camera.near = 0.05;
+  light.shadow.camera.far = 16;
+  light.shadow.bias = -0.004;
+  light.shadow.normalBias = 0.02;
   group.add(handle, wrap, flame, light);
   return { group, flame, f1, f2, glow, light };
 }
@@ -215,6 +224,190 @@ const poolLights = Array.from({ length: LIGHT_POOL }, () => {
   scene.add(l);
   return l;
 });
+
+// ---------------------------------------------------------------- water drips into puddles
+const _right = new THREE.Vector3();
+function panOf(x, z, head) {
+  _right.setFromMatrixColumn(camera.matrixWorld, 0);
+  const dx = x - head.x;
+  const dz = z - head.z;
+  const d = Math.hypot(dx, dz) || 1;
+  return { pan: Math.max(-1, Math.min(1, (_right.x * dx + _right.z * dz) / d)), dist: d };
+}
+
+const drips = (() => {
+  const dropMat = new THREE.SpriteMaterial({ map: A.tex.glow, color: 0xd8c8a8, transparent: true, depthWrite: false, opacity: 0.85 });
+  const drops = Array.from({ length: 6 }, () => {
+    const s = new THREE.Sprite(dropMat);
+    s.scale.set(0.014, 0.04, 1);
+    s.visible = false;
+    scene.add(s);
+    return { s, v: 0, active: false, target: null };
+  });
+  const ripples = Array.from({ length: 8 }, () => {
+    const m = new THREE.Mesh(A.geo.ripple, A.mat.ripple.clone());
+    m.visible = false;
+    scene.add(m);
+    return { m, t: 0 };
+  });
+  let timer = 1;
+  let rc = 0;
+  return {
+    update(dt, head) {
+      timer -= dt;
+      if (timer <= 0) {
+        timer = 0.35 + Math.random() * 1.3;
+        const near = [];
+        for (const e of loaded.values()) for (const p of e.built.puddles) if ((p.x - head.x) ** 2 + (p.z - head.z) ** 2 < 120) near.push(p);
+        const d = drops.find((d) => !d.active);
+        if (near.length && d) {
+          const p = near[Math.floor(Math.random() * near.length)];
+          d.active = true;
+          d.v = 0;
+          d.target = p;
+          d.s.position.set(p.x, world.ceilingAt(p.x, p.z) - 0.03, p.z);
+          d.s.visible = true;
+        }
+      }
+      for (const d of drops) {
+        if (!d.active) continue;
+        d.v += 9.8 * dt;
+        d.s.position.y -= d.v * dt;
+        if (d.s.position.y <= 0.02) {
+          d.active = false;
+          d.s.visible = false;
+          const r = ripples[rc++ % ripples.length];
+          r.t = 0;
+          r.m.position.copy(d.target);
+          r.m.visible = true;
+          const { pan, dist } = panOf(d.target.x, d.target.z, head);
+          audio.dropAt(pan, 1 / (1 + dist * 0.35));
+        }
+      }
+      for (const r of ripples) {
+        if (!r.m.visible) continue;
+        r.t += dt;
+        const sc = 0.03 + r.t * 0.3;
+        r.m.scale.set(sc, 1, sc);
+        r.m.material.opacity = Math.max(0, 0.55 * (1 - r.t / 1.3));
+        if (r.t > 1.3) r.m.visible = false;
+      }
+    },
+  };
+})();
+
+// ---------------------------------------------------------------- rats
+const rats = (() => {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x3a3029, roughness: 0.7 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.1, metalness: 0.5 });
+  const bodyGeo = new THREE.SphereGeometry(1, 8, 6);
+  function makeRat() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(bodyGeo, mat);
+    body.scale.set(0.05, 0.042, 0.1);
+    body.position.y = 0.045;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.09, 6), mat);
+    head.rotation.x = Math.PI / 2;
+    head.position.set(0, 0.048, 0.13);
+    const eyes = [-1, 1].map((s) => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.007, 5, 4), eyeMat);
+      e.position.set(s * 0.018, 0.062, 0.12);
+      return e;
+    });
+    const ears = [-1, 1].map((s) => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 5, 4), mat);
+      e.scale.set(1, 1, 0.4);
+      e.position.set(s * 0.024, 0.075, 0.1);
+      return e;
+    });
+    const tail = new THREE.Group();
+    tail.position.set(0, 0.03, -0.09);
+    const tailMesh = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.24, 4), new THREE.MeshStandardMaterial({ color: 0x8a6a5a, roughness: 0.6 }));
+    tailMesh.rotation.x = -Math.PI / 2;
+    tailMesh.position.z = -0.12;
+    tail.add(tailMesh);
+    g.add(body, head, ...eyes, ...ears, tail);
+    g.visible = false;
+    scene.add(g);
+    return { g, body, tail, path: [], k: 0, side: 1, phase: 0, active: false };
+  }
+  const pool = [makeRat(), makeRat(), makeRat()];
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  let timer = 10;
+  function walk(from, n, avoid) {
+    const path = [];
+    let cur = from;
+    let prev = avoid;
+    for (let k = 0; k < n; k++) {
+      const opts = dirs.map(([dx, dz]) => ({ i: cur.i + dx, j: cur.j + dz })).filter((o) => !world.isWall(o.i, o.j) && !(prev && o.i === prev.i && o.j === prev.j));
+      if (!opts.length) break;
+      prev = cur;
+      cur = opts[Math.floor(Math.random() * opts.length)];
+      path.push(cur);
+    }
+    return path;
+  }
+  function spawn(head) {
+    const r = pool.find((r) => !r.active);
+    if (!r) return;
+    const lead = walk(world.tileOf(head.x, head.z), 2 + Math.floor(Math.random() * 3));
+    if (!lead.length) return;
+    const start = lead[lead.length - 1];
+    const run = walk(start, 6 + Math.floor(Math.random() * 4), lead[lead.length - 2]);
+    if (run.length < 3) return;
+    r.path = [start, ...run];
+    r.k = 1;
+    r.side = Math.random() < 0.5 ? 1 : -1;
+    const [dx, dz] = [run[0].i - start.i, run[0].j - start.j];
+    r.g.position.set(start.i * TS - dz * r.side * 0.85, 0, start.j * TS + dx * r.side * 0.85);
+    r.g.visible = true;
+    r.active = true;
+    const { pan } = panOf(r.g.position.x, r.g.position.z, head);
+    audio.squeak(pan);
+  }
+  return {
+    update(dt, head) {
+      timer -= dt;
+      if (timer <= 0) {
+        timer = 12 + Math.random() * 25;
+        spawn(head);
+      }
+      for (const r of pool) {
+        if (!r.active) continue;
+        const a = r.path[r.k - 1];
+        const b = r.path[r.k];
+        const dx = b.i - a.i;
+        const dz = b.j - a.j;
+        const tx = b.i * TS - dz * r.side * 0.85;
+        const tz = b.j * TS + dx * r.side * 0.85;
+        const ox = tx - r.g.position.x;
+        const oz = tz - r.g.position.z;
+        const d = Math.hypot(ox, oz);
+        const step = 3.2 * dt;
+        if (d <= step) {
+          r.g.position.x = tx;
+          r.g.position.z = tz;
+          if (++r.k >= r.path.length) {
+            r.active = false;
+            r.g.visible = false;
+          }
+        } else {
+          r.g.position.x += (ox / d) * step;
+          r.g.position.z += (oz / d) * step;
+          r.g.rotation.y = Math.atan2(ox, oz);
+        }
+        r.phase += dt * 30;
+        r.body.position.y = 0.045 + Math.abs(Math.sin(r.phase)) * 0.012;
+        r.tail.rotation.y = Math.sin(r.phase * 0.5) * 0.5;
+      }
+    },
+  };
+})();
 
 // ---------------------------------------------------------------- chunk streaming
 const loaded = new Map(); // key -> { chunk, built }
@@ -481,6 +674,7 @@ let poolTimer = 0;
 function animateWorld(dt, t) {
   camera.getWorldPosition(_head);
   A.flameMat.uniforms.time.value = t;
+  A.mistMat.uniforms.time.value = t;
 
   const flick = 0.82 + Math.sin(t * 11.3) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 5.1) * 0.07;
   torch.light.intensity = 26 * flick;
@@ -589,12 +783,14 @@ document.addEventListener('pointerlockchange', updatePause);
 ui.vrSlot.appendChild(VRButton.createButton(renderer));
 renderer.xr.addEventListener('sessionstart', () => {
   camera.rotation.set(0, 0, 0);
+  torch.light.castShadow = false;
   start();
 });
 renderer.xr.addEventListener('sessionend', () => {
   camera.position.set(0, EYE, 0);
   camera.rotation.set(0, 0, 0);
   look.pitch = 0;
+  torch.light.castShadow = true;
   attachTorch(camera);
   updatePause();
 });
@@ -651,11 +847,13 @@ function tick() {
     const head = updatePlayer(dt, inp);
     if (inp.mark) placeChalk(head);
     trackDistrict(head);
+    rats.update(dt, head);
   } else if (state === 'menu') {
     rig.rotation.y += dt * 0.06;
   }
   camera.getWorldPosition(_head);
   updateStreaming(_head.x, _head.z, 1);
+  drips.update(dt, _head);
   audio.update();
   animateWorld(dt, t);
   renderer.render(scene, camera);

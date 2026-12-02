@@ -12,15 +12,24 @@
 export const C = 5; // cells per chunk side
 export const S = 2 * C; // tiles per chunk side
 export const TS = 2.5; // tile size in metres
-export const WH = 3.0; // ceiling height
+export const WH = 3.3; // height of the vault crown
+export const SPRING = 2.55; // height where the vault springs from the walls
+
+// Barrel-vault profile: ceiling height at lateral offset u from a corridor's centre line.
+const VR = ((TS / 2) ** 2 + (WH - SPRING) ** 2) / (2 * (WH - SPRING));
+const VCY = WH - VR;
+export function vaultA(u) {
+  const c = Math.min(Math.abs(u), TS / 2);
+  return VCY + Math.sqrt(VR * VR - c * c);
+}
 
 export const STYLES = ['ossuary', 'quarry', 'roman', 'crypt'];
 
 export const STYLE_PARAMS = {
-  ossuary: { straight: 0.45, loops: 0.12, rooms: 0.55, roomTypes: ['rotunda', 'shrine', 'sarcophagus', 'rotunda'] },
+  ossuary: { straight: 0.45, loops: 0.12, rooms: 0.6, roomTypes: ['rotunda', 'shrine', 'lamp', 'monument', 'rotunda'] },
   quarry: { straight: 0.75, loops: 0.2, rooms: 0.4, roomTypes: ['rubble', 'well', 'rubble', 'shrine'] },
   roman: { straight: 0.3, loops: 0.08, rooms: 0.5, roomTypes: ['chapel', 'shrine', 'well', 'sarcophagus'] },
-  crypt: { straight: 0.55, loops: 0.1, rooms: 0.6, roomTypes: ['sarcophagus', 'chapel', 'rotunda', 'sarcophagus'] },
+  crypt: { straight: 0.55, loops: 0.1, rooms: 0.6, roomTypes: ['sarcophagus', 'chapel', 'monument', 'lamp', 'sarcophagus'] },
 };
 
 const DISTRICT_NAMES = {
@@ -99,6 +108,23 @@ export class World {
     const cz = Math.floor(gz / S);
     const c = this.chunk(cx, cz);
     return c.grid[(gz - cz * S) * S + (gx - cx * S)] === 1;
+  }
+
+  // Height of the vaulted ceiling at a world position. Each open tile takes the highest of the
+  // barrel vaults running through its open sides, which keeps neighbouring tiles seamless.
+  ceilingAt(x, z) {
+    const i = Math.round(x / TS);
+    const j = Math.round(z / TS);
+    return this.vaultHeight(i, j, x - i * TS, z - j * TS);
+  }
+
+  vaultHeight(i, j, u, v) {
+    const alongZ = !this.isWall(i, j - 1) || !this.isWall(i, j + 1);
+    const alongX = !this.isWall(i - 1, j) || !this.isWall(i + 1, j);
+    let h = -Infinity;
+    if (alongZ) h = vaultA(u);
+    if (alongX) h = Math.max(h, vaultA(v));
+    return h === -Infinity ? vaultA(u) : h;
   }
 
   tileOf(x, z) {

@@ -181,6 +181,20 @@ export class GameAudio {
     if (Math.random() < 0.3) this._tone({ freq: f * 1.1, freqEnd: f * 0.5, dur: 0.1, peak: 0.04, attack: 0.002, wet: 1.3, delay: 0.25 + Math.random() * 0.3, pan: Math.random() * 2 - 1 });
   }
 
+  // A drop landing in a puddle somewhere near the player.
+  dropAt(pan, volume) {
+    const f = 1200 + Math.random() * 1200;
+    this._tone({ freq: f, freqEnd: f * 0.4, dur: 0.1, peak: 0.12 * volume, attack: 0.002, wet: 0.9, pan });
+  }
+
+  squeak(pan) {
+    for (let k = 0; k < 2 + Math.floor(Math.random() * 2); k++) {
+      const f = 2800 + Math.random() * 1500;
+      this._tone({ freq: f, freqEnd: f * 1.3, dur: 0.06, type: 'triangle', peak: 0.05, attack: 0.005, wet: 0.5, pan, delay: k * 0.09 });
+    }
+    this._noise({ dur: 0.5, type: 'highpass', freq: 3000, peak: 0.03, attack: 0.05, wet: 0.3, pan });
+  }
+
   groan() {
     this._noise({ dur: 2.4, freq: 220, freqEnd: 80, q: 4, peak: 0.22, attack: 0.7, wet: 1, pan: Math.random() * 1.6 - 0.8 });
   }
