@@ -27,6 +27,13 @@ npx serve .            # or: python3 -m http.server
 Chalk marks are numbered and stay where you left them, even after that part of the catacombs
 streams out and back in. Press Esc on desktop to see how far you've wandered.
 
+### Performance
+
+On standalone headsets (Quest 2, Pico) the game switches to a lighter profile automatically:
+Lambert shading, two pooled lights instead of four, denser fog with a shorter streaming radius,
+lower-poly skulls and vaults, a cheaper mist shader, 85% render resolution and no shadows.
+Override it with `?quality=low` or `?quality=high`. Add `?fps` to show a frame-rate readout in view.
+
 ### Seeds
 
 Each visit picks a random labyrinth seed (shown on the title screen). Add `?seed=1234` to the URL to

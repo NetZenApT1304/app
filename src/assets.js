@@ -13,13 +13,13 @@ function withColor(geo, color) {
   return geo;
 }
 
-function skullGeometry() {
+function skullGeometry(low) {
   const bone = 0xd8cba8;
   const dark = 0x0c0806;
-  const cran = new THREE.SphereGeometry(0.1, 10, 7);
+  const cran = new THREE.SphereGeometry(0.1, low ? 7 : 10, low ? 5 : 7);
   cran.scale(1, 0.95, 1.15);
   cran.translate(0, 0.11, -0.01);
-  const face = new THREE.SphereGeometry(0.07, 8, 5);
+  const face = new THREE.SphereGeometry(0.07, low ? 6 : 8, low ? 4 : 5);
   face.scale(1, 0.8, 0.9);
   face.translate(0, 0.05, 0.06);
   const jaw = new THREE.BoxGeometry(0.09, 0.03, 0.07);
@@ -307,7 +307,7 @@ function obeliskGeometry() {
   return mergeGeometries([plinth.toNonIndexed(), step.toNonIndexed(), shaft.toNonIndexed(), tip.toNonIndexed()]);
 }
 
-export function createAssets(fogDensity) {
+export function createAssets(fogDensity, { low = false } = {}) {
   const tex = {
     masonry: TEX.wallTextures(),
     rough: TEX.roughRockTextures(),
@@ -337,15 +337,25 @@ export function createAssets(fogDensity) {
   bonePillar.repeat.set(3, 2);
   bonePillar.needsUpdate = true;
 
-  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
+  // On low-end headsets, swap physically based shading for cheaper Lambert shading and drop
+  // bump maps except on surfaces flagged keepBump (walls, bone stacks).
+  const std = ({ keepBump, ...o }) => {
+    if (!low) return new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
+    const { roughness, metalness, ...rest } = o;
+    if (!keepBump) {
+      delete rest.bumpMap;
+      delete rest.bumpScale;
+    }
+    return new THREE.MeshLambertMaterial(rest);
+  };
   const decal = (o) => std({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
 
   const mat = {
     wall: {
-      ossuary: std({ map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2.5, color: 0x8f8272, roughness: 0.95 }),
-      crypt: std({ map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2.5, color: 0xb8aa98, roughness: 0.95 }),
-      quarry: std({ map: tex.rough.map, bumpMap: tex.rough.bump, bumpScale: 4, color: 0xc4b8a0, roughness: 1 }),
-      roman: std({ map: tex.plaster.map, bumpMap: tex.plaster.bump, bumpScale: 2, color: 0xc8b8a0, roughness: 0.95 }),
+      ossuary: std({ keepBump: true, map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2.5, color: 0x8f8272, roughness: 0.95 }),
+      crypt: std({ keepBump: true, map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2.5, color: 0xb8aa98, roughness: 0.95 }),
+      quarry: std({ keepBump: true, map: tex.rough.map, bumpMap: tex.rough.bump, bumpScale: 4, color: 0xc4b8a0, roughness: 1 }),
+      roman: std({ keepBump: true, map: tex.plaster.map, bumpMap: tex.plaster.bump, bumpScale: 2, color: 0xc8b8a0, roughness: 0.95 }),
     },
     floor: {
       ossuary: std({ map: tex.flag.map, bumpMap: tex.flag.bump, bumpScale: 2, color: 0x9a8a7a }),
@@ -367,7 +377,7 @@ export function createAssets(fogDensity) {
     ripple: new THREE.MeshBasicMaterial({ color: 0x9a8a70, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
     ceil: std({ map: tex.ceil.map, bumpMap: tex.ceil.bump, bumpScale: 3, color: 0x9a8a78, roughness: 1 }),
     arch: std({ map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 2, color: 0xa09482 }),
-    bone: std({ map: tex.bone.map, bumpMap: tex.bone.bump, bumpScale: 4, roughness: 0.85 }),
+    bone: std({ keepBump: true, map: tex.bone.map, bumpMap: tex.bone.bump, bumpScale: 4, roughness: 0.85 }),
     bonePillar: std({ map: bonePillar, bumpMap: bonePillar, bumpScale: 3, roughness: 0.85 }),
     boneSolid: std({ color: 0xcdbd98, roughness: 0.75 }),
     stone: std({ color: 0x6a6054, map: tex.masonry.map, bumpMap: tex.masonry.bump, bumpScale: 1.5, roughness: 0.95 }),
@@ -378,12 +388,14 @@ export function createAssets(fogDensity) {
     wax: std({ color: 0xe8dcc0, roughness: 0.6, emissive: 0x3a1c00, emissiveIntensity: 0.5 }),
     wood: std({ map: tex.wood, color: 0xa08060 }),
     void: new THREE.MeshBasicMaterial({ color: 0x030201 }),
-    puddle: std({ color: 0x07060a, roughness: 0.04, metalness: 0.6, polygonOffset: true, polygonOffsetFactor: -1 }),
+    puddle: low
+      ? new THREE.MeshPhongMaterial({ color: 0x07060a, shininess: 90, specular: 0x8a7a60, polygonOffset: true, polygonOffsetFactor: -1 })
+      : std({ color: 0x07060a, roughness: 0.04, metalness: 0.6, polygonOffset: true, polygonOffsetFactor: -1 }),
     root: std({ color: 0x3a2a1c, roughness: 1 }),
     plaque: decal({ map: tex.plaques, roughness: 0.85 }),
     graffiti: decal({ map: tex.graffiti, transparent: true, depthWrite: false, roughness: 1 }),
     soot: decal({ map: tex.soot, transparent: true, depthWrite: false, color: 0x000000, roughness: 1 }),
-    web: new THREE.MeshStandardMaterial({ map: tex.web, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, alphaTest: 0.02 }),
+    web: std({ map: tex.web, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, alphaTest: 0.02 }),
     beam: new THREE.MeshBasicMaterial({ map: tex.beam, color: 0x7a92aa, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, opacity: 0.5 }),
   };
 
@@ -400,7 +412,7 @@ export function createAssets(fogDensity) {
     floor: floorGeo,
     ceil: ceilGeo,
     wall: new THREE.BoxGeometry(TS, WH, TS),
-    skull: skullGeometry(),
+    skull: skullGeometry(low),
     longBone: longBoneGeometry(),
     bracket: bracketGeometry(),
     arch: archGeometry(),
@@ -546,6 +558,7 @@ export function createAssets(fogDensity) {
   // Low mist drifting over the floor. Noise is in world space so it flows seamlessly between
   // chunks; brightness falls off from the viewer so it only shows near the torch.
   const mistMat = new THREE.ShaderMaterial({
+    defines: low ? { OCTAVES: 3, CHEAP: 1 } : { OCTAVES: 4 },
     uniforms: { time: { value: 0 }, fogDensity: { value: fogDensity } },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
@@ -567,10 +580,14 @@ export function createAssets(fogDensity) {
         vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
       }
-      float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+      float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < OCTAVES; k++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
       void main() {
         vec2 p = vWorld.xz * 0.32;
+        #ifdef CHEAP
+        float n = fbm(p + vec2(time * 0.05, time * 0.03));
+        #else
         float n = fbm(p + vec2(time * 0.05, time * 0.03)) * 0.6 + fbm(p * 1.7 - vec2(time * 0.04, -time * 0.02)) * 0.4;
+        #endif
         n = smoothstep(0.42, 0.85, n);
         float lit = 1.0 / (1.0 + vDist * vDist * 0.12);
         float near = smoothstep(0.4, 1.6, vDist);
@@ -593,5 +610,5 @@ export function createAssets(fogDensity) {
     return chalkCache.get(n);
   }
 
-  return { tex, mat, geo, flameMat, mistMat, mistGeo, chalkMaterial };
+  return { tex, mat, geo, flameMat, mistMat, mistGeo, chalkMaterial, low };
 }

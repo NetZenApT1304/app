@@ -171,8 +171,8 @@ export function buildChunk(world, ch, A, marks = []) {
   const floor = new THREE.Mesh(G.floor, MT.floor[style]);
   floor.position.set(midX, 0, midZ);
   floor.receiveShadow = true;
-  group.add(floor, buildVault(world, ox, oz, MT.vault[style]));
-  if (chance(MIST[style])) {
+  group.add(floor, buildVault(world, ox, oz, MT.vault[style], A.low ? 5 : 8));
+  if (chance(MIST[style] * (A.low ? 0.6 : 1))) {
     const mist = new THREE.Mesh(A.mistGeo, A.mistMat);
     mist.position.set(midX, rand(0.12, 0.3), midZ);
     mist.renderOrder = 4;
@@ -648,8 +648,7 @@ export function buildChunk(world, ch, A, marks = []) {
 }
 
 // One merged mesh for every vaulted ceiling tile in the chunk (facing down).
-const VN = 8;
-function buildVault(world, ox, oz, material) {
+function buildVault(world, ox, oz, material, VN) {
   const pos = [];
   const uv = [];
   const idx = [];

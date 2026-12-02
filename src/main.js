@@ -6,14 +6,17 @@ import { buildChunk } from './builder.js';
 import { GameAudio } from './audio.js';
 
 // ---------------------------------------------------------------- constants
+const params = new URLSearchParams(location.search);
+// Standalone headsets (Quest 2 etc.) get a lighter profile. Override with ?quality=low|high.
+const LOW = params.has('quality') ? params.get('quality') === 'low' : /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent);
 const EYE = 1.6;
 const PLAYER_R = 0.28;
 const WALK = 1.9;
 const SPRINT = 3.4;
-const FOG = 0.085;
-const LOAD_DIST = 24; // build chunks whose bounds are this close
-const UNLOAD_DIST = 36;
-const LIGHT_POOL = 4;
+const FOG = LOW ? 0.1 : 0.085;
+const LOAD_DIST = LOW ? 18 : 24; // build chunks whose bounds are this close
+const UNLOAD_DIST = LOW ? 27 : 36;
+const LIGHT_POOL = LOW ? 2 : 4;
 const LIGHT_KINDS = {
   wall: { color: 0xff8a30, intensity: 9, flicker: 1 },
   room: { color: 0xff9440, intensity: 11, flicker: 1 },
@@ -27,7 +30,6 @@ const STYLE_LABEL = {
   crypt: 'Crypt',
 };
 
-const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? parseInt(params.get('seed'), 10) >>> 0 : Math.floor(Math.random() * 1e6);
 const world = new World(seed);
 
@@ -46,25 +48,26 @@ ui.newSeed.href = `?seed=${Math.floor(Math.random() * 1e6)}`;
 
 // ---------------------------------------------------------------- renderer / scene
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, LOW ? 1 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFoveation(1);
-renderer.shadowMap.enabled = true;
+renderer.xr.setFramebufferScaleFactor(LOW ? 0.85 : 1);
+renderer.shadowMap.enabled = !LOW;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020101);
 scene.fog = new THREE.FogExp2(0x030201, FOG);
-scene.add(new THREE.HemisphereLight(0x40342a, 0x0a0806, 0.55));
+scene.add(new THREE.HemisphereLight(0x40342a, 0x0a0806, LOW ? 0.7 : 0.55));
 
 const rig = new THREE.Group();
 scene.add(rig);
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 60);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, LOW ? 35 : 60);
 camera.position.set(0, EYE, 0);
 rig.add(camera);
 
@@ -72,7 +75,7 @@ const listener = new THREE.AudioListener();
 camera.add(listener);
 const audio = new GameAudio(listener);
 
-const A = createAssets(FOG);
+const A = createAssets(FOG, { low: LOW });
 
 // ---------------------------------------------------------------- torch
 function makeTorch() {
@@ -93,7 +96,7 @@ function makeTorch() {
   const light = new THREE.PointLight(0xff9a3c, 26, 20, 2);
   light.position.y = 0.55;
   // Desktop only: real shadows from the torch. Turned off in VR to keep the frame rate up.
-  light.castShadow = true;
+  light.castShadow = !LOW;
   light.shadow.mapSize.set(512, 512);
   light.shadow.camera.near = 0.05;
   light.shadow.camera.far = 16;
@@ -170,7 +173,7 @@ let fade = 0;
 
 // ---------------------------------------------------------------- particles
 const dust = (() => {
-  const N = 400;
+  const N = LOW ? 200 : 400;
   const pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) pos.set([(Math.random() - 0.5) * 16, Math.random() * WH, (Math.random() - 0.5) * 16], i * 3);
   const geo = new THREE.BufferGeometry();
@@ -224,6 +227,42 @@ const poolLights = Array.from({ length: LIGHT_POOL }, () => {
   scene.add(l);
   return l;
 });
+
+// ---------------------------------------------------------------- optional frame-rate readout (?fps)
+const fpsMeter = (() => {
+  if (!params.has('fps')) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.24, 0.06),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })
+  );
+  mesh.renderOrder = 1001;
+  mesh.position.set(0, -0.32, -0.9);
+  camera.add(mesh);
+  let frames = 0;
+  let acc = 0;
+  return {
+    update(dt) {
+      frames++;
+      acc += dt;
+      if (acc < 0.5) return;
+      const fps = frames / acc;
+      frames = 0;
+      acc = 0;
+      ctx.clearRect(0, 0, 256, 64);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.fillStyle = fps > 68 ? '#8f8' : fps > 50 ? '#ff8' : '#f88';
+      ctx.font = 'bold 36px monospace';
+      ctx.fillText(`${fps.toFixed(0)} fps ${LOW ? 'L' : 'H'}`, 12, 45);
+      texture.needsUpdate = true;
+    },
+  };
+})();
 
 // ---------------------------------------------------------------- water drips into puddles
 const _right = new THREE.Vector3();
@@ -790,7 +829,7 @@ renderer.xr.addEventListener('sessionend', () => {
   camera.position.set(0, EYE, 0);
   camera.rotation.set(0, 0, 0);
   look.pitch = 0;
-  torch.light.castShadow = true;
+  torch.light.castShadow = !LOW;
   attachTorch(camera);
   updatePause();
 });
@@ -838,7 +877,9 @@ updateStreaming(rig.position.x, rig.position.z, Infinity);
 
 const clock = new THREE.Clock();
 function tick() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  fpsMeter?.update(rawDt);
+  const dt = Math.min(rawDt, 0.05);
   const t = clock.elapsedTime;
   const inp = readInput();
   const xr = renderer.xr.isPresenting;
