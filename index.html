@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ossuary: VR Catacombs</title>
+    <title>Ossuary: Endless Catacombs</title>
     <link rel="stylesheet" href="style.css" />
     <script type="importmap">
       {
@@ -20,55 +20,48 @@
     <div id="menu" class="overlay">
       <div class="panel">
         <h1>Ossuary</h1>
-        <p class="tag">Beneath the city lie six million dead. Not all of them rest.</p>
+        <p class="tag">An endless descent beneath the city</p>
         <p>
-          Recover the golden <b>relics</b> hidden in the catacombs, then reach the glowing
-          <b>seal</b> to escape. Your torch burns oil, so gather <b>oil jugs</b> to keep it lit.
-          Wraiths hunt in the dark. <b>Flare</b> your torch to banish them, at the cost of oil.
+          There is no map, no goal and no way back up. The galleries go on forever, carved anew as you
+          walk: bone-stacked <b>ossuaries</b>, flooded <b>quarry</b> drifts, niche-lined <b>hypogea</b> and
+          candlelit <b>crypts</b>. Wander. Get lost. Scratch a <b>chalk mark</b> on the wall if you hope to
+          find your way back.
         </p>
         <div class="controls">
           <div>
             <h3>VR (Quest etc.)</h3>
             <ul>
-              <li>Left stick: move · left grip: sprint</li>
+              <li>Left stick: walk · left grip: hurry</li>
               <li>Right stick: snap turn</li>
-              <li>Right trigger: flare torch</li>
-              <li>Check your left wrist for status</li>
+              <li>Right trigger: chalk mark on a wall</li>
+              <li>Room-scale walking works too</li>
             </ul>
           </div>
           <div>
             <h3>Desktop</h3>
             <ul>
-              <li>WASD: move · mouse: look</li>
-              <li>Shift: sprint</li>
-              <li>Click / F / Space: flare torch</li>
+              <li>WASD: walk · mouse: look</li>
+              <li>Shift: hurry</li>
+              <li>Click / F: chalk mark on a wall</li>
               <li>Esc: pause</li>
             </ul>
           </div>
         </div>
         <div class="buttons">
-          <button id="start-btn">Enter on desktop</button>
+          <button id="start-btn">Descend on desktop</button>
         </div>
-        <p class="hint">Use headphones. Wraiths can be heard before they are seen.</p>
+        <p class="hint">
+          Labyrinth seed <span id="seed"></span>: the same seed always builds the same catacombs.
+          <a id="new-seed" href="?">Try another</a>. Headphones recommended.
+        </p>
       </div>
     </div>
 
-    <div id="hud" class="hidden">
-      <div class="stat"><span>Life</span><div class="bar"><div id="health-fill"></div></div></div>
-      <div class="stat"><span>Oil</span><div class="bar"><div id="fuel-fill"></div></div></div>
-      <div class="stat"><span>Relics</span><b id="relic-count">0 / 0</b></div>
-      <div class="stat"><span>Depth</span><b id="level-num">1</b></div>
-    </div>
-
     <div id="pause" class="overlay hidden">
-      <div class="panel small"><h2>Paused</h2><p>Click to return to the catacombs</p></div>
-    </div>
-
-    <div id="end" class="overlay hidden">
       <div class="panel small">
-        <h2 id="end-title"></h2>
-        <p id="end-text"></p>
-        <button id="end-btn">Continue</button>
+        <h2>Paused</h2>
+        <p id="stats"></p>
+        <p class="hint">Click to return to the dark</p>
       </div>
     </div>
 

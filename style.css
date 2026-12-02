@@ -173,3 +173,6 @@ button:hover {
 #vr-slot a {
   z-index: 20 !important;
 }
+.panel a {
+  color: #ffd27a;
+}
