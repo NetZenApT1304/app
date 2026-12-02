@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ossuary: VR Catacombs</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="menu" class="overlay">
+      <div class="panel">
+        <h1>Ossuary</h1>
+        <p class="tag">Beneath the city lie six million dead. Not all of them rest.</p>
+        <p>
+          Recover the golden <b>relics</b> hidden in the catacombs, then reach the glowing
+          <b>seal</b> to escape. Your torch burns oil, so gather <b>oil jugs</b> to keep it lit.
+          Wraiths hunt in the dark. <b>Flare</b> your torch to banish them, at the cost of oil.
+        </p>
+        <div class="controls">
+          <div>
+            <h3>VR (Quest etc.)</h3>
+            <ul>
+              <li>Left stick: move · left grip: sprint</li>
+              <li>Right stick: snap turn</li>
+              <li>Right trigger: flare torch</li>
+              <li>Check your left wrist for status</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Desktop</h3>
+            <ul>
+              <li>WASD: move · mouse: look</li>
+              <li>Shift: sprint</li>
+              <li>Click / F / Space: flare torch</li>
+              <li>Esc: pause</li>
+            </ul>
+          </div>
+        </div>
+        <div class="buttons">
+          <button id="start-btn">Enter on desktop</button>
+        </div>
+        <p class="hint">Use headphones. Wraiths can be heard before they are seen.</p>
+      </div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div class="stat"><span>Life</span><div class="bar"><div id="health-fill"></div></div></div>
+      <div class="stat"><span>Oil</span><div class="bar"><div id="fuel-fill"></div></div></div>
+      <div class="stat"><span>Relics</span><b id="relic-count">0 / 0</b></div>
+      <div class="stat"><span>Depth</span><b id="level-num">1</b></div>
+    </div>
+
+    <div id="pause" class="overlay hidden">
+      <div class="panel small"><h2>Paused</h2><p>Click to return to the catacombs</p></div>
+    </div>
+
+    <div id="end" class="overlay hidden">
+      <div class="panel small">
+        <h2 id="end-title"></h2>
+        <p id="end-text"></p>
+        <button id="end-btn">Continue</button>
+      </div>
+    </div>
+
+    <div id="vr-slot"></div>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
