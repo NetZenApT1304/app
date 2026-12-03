@@ -292,6 +292,13 @@ const drips = (() => {
   let timer = 1;
   let rc = 0;
   return {
+    // rings spreading from your legs as you wade
+    wake(x, y, z) {
+      const r = ripples[rc++ % ripples.length];
+      r.t = 0.15;
+      r.m.position.set(x, y + 0.004, z);
+      r.m.visible = true;
+    },
     update(dt, head) {
       timer -= dt;
       if (timer <= 0) {
@@ -312,7 +319,7 @@ const drips = (() => {
         if (!d.active) continue;
         d.v += 9.8 * dt;
         d.s.position.y -= d.v * dt;
-        if (d.s.position.y <= 0.02) {
+        if (d.s.position.y <= d.target.y + 0.012) {
           d.active = false;
           d.s.visible = false;
           const r = ripples[rc++ % ripples.length];
@@ -598,7 +605,7 @@ function readInput() {
 const _head = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
-const stats = { distance: 0, chunks: new Set(), districts: new Set(), district: null, stepAccum: 0, bob: 0 };
+const stats = { distance: 0, chunks: new Set(), districts: new Set(), district: null, stepAccum: 0, bob: 0, eye: EYE };
 
 function snapTurn(angle) {
   camera.getWorldPosition(_head);
@@ -628,7 +635,8 @@ function updatePlayer(dt, inp) {
     mx /= len;
     my /= len;
   }
-  const speed = (inp.sprint ? SPRINT : WALK) * dt;
+  const wading = world.waterAt(_head.x, _head.z);
+  const speed = (inp.sprint ? SPRINT : WALK) * (wading ? 0.68 : 1) * dt;
   const target = {
     x: _head.x + (_fwd.x * -my - _fwd.z * mx) * speed,
     z: _head.z + (_fwd.z * -my + _fwd.x * mx) * speed,
@@ -645,12 +653,25 @@ function updatePlayer(dt, inp) {
     stats.bob += moved * 5.5;
     if (stats.stepAccum > (inp.sprint ? 0.95 : 0.72)) {
       stats.stepAccum = 0;
-      const c = chunkOfWorld(target.x, target.z);
-      const st = world.chunk(c.cx, c.cz).style;
-      audio.footstep(inp.sprint, st === 'quarry' || st === 'roman');
+      const water = world.waterAt(target.x, target.z);
+      if (water) {
+        audio.splash(inp.sprint);
+        drips.wake(target.x + _fwd.x * 0.25, water, target.z + _fwd.z * 0.25);
+      } else {
+        const c = chunkOfWorld(target.x, target.z);
+        const st = world.chunk(c.cx, c.cz).style;
+        audio.footstep(inp.sprint, st === 'quarry' || st === 'roman');
+      }
     }
   }
-  if (!xr) camera.position.y = EYE + Math.sin(stats.bob) * 0.03;
+  // Duck under low vaults on desktop (in VR you duck yourself).
+  const room = world.roomAt(Math.round(target.x / TS), Math.round(target.z / TS));
+  audio.setCramped(!!room && room.mood === 'tight');
+  if (!xr) {
+    const eye = Math.min(EYE, world.ceilingAt(target.x, target.z) - 0.3);
+    stats.eye += (eye - stats.eye) * Math.min(1, dt * 6);
+    camera.position.y = stats.eye + Math.sin(stats.bob) * 0.03;
+  }
   _head.x = target.x;
   _head.z = target.z;
   return _head;
@@ -714,6 +735,7 @@ function animateWorld(dt, t) {
   camera.getWorldPosition(_head);
   A.flameMat.uniforms.time.value = t;
   A.mistMat.uniforms.time.value = t;
+  A.tex.water.offset.set(t * 0.012, t * 0.007);
 
   const flick = 0.82 + Math.sin(t * 11.3) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 5.1) * 0.07;
   torch.light.intensity = 26 * flick;

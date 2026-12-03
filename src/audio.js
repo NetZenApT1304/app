@@ -18,6 +18,7 @@ export class GameAudio {
     this.reverb.buffer = this._impulse(3.5, 2.2);
     const rev = ctx.createGain();
     rev.gain.value = 0.6;
+    this.revGain = rev;
     this.reverb.connect(rev).connect(this.out);
 
     // Low rumble of the earth above
@@ -212,6 +213,24 @@ export class GameAudio {
 
   footstep(sprint, soft) {
     this._noise({ dur: soft ? 0.09 : 0.06, freq: (soft ? 260 : 420) + Math.random() * 200, q: 0.8, peak: sprint ? 0.3 : 0.2, wet: 0.25, pan: Math.random() * 0.3 - 0.15 });
+  }
+
+  // Wading through shin-deep water: a slosh plus a few bright droplets.
+  splash(sprint) {
+    const k = sprint ? 1.3 : 1;
+    this._noise({ dur: 0.22 * k, type: 'bandpass', freq: 700 + Math.random() * 300, freqEnd: 350, q: 0.9, peak: 0.22 * k, attack: 0.03, wet: 0.45, pan: Math.random() * 0.3 - 0.15 });
+    this._noise({ dur: 0.12, type: 'highpass', freq: 2600, peak: 0.05 * k, attack: 0.01, wet: 0.5, delay: 0.05 });
+    for (let i = 0; i < 2; i++) {
+      const f = 900 + Math.random() * 1400;
+      this._tone({ freq: f, freqEnd: f * 0.6, dur: 0.05, peak: 0.03, attack: 0.002, wet: 0.6, delay: 0.08 + Math.random() * 0.15, pan: Math.random() * 0.6 - 0.3 });
+    }
+  }
+
+  // Low, cramped chambers swallow the echo.
+  setCramped(on) {
+    if (!this.started || on === this.cramped) return;
+    this.cramped = on;
+    this.revGain.gain.setTargetAtTime(on ? 0.2 : 0.6, this.ctx.currentTime, 0.6);
   }
 
   chalk() {

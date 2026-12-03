@@ -831,3 +831,38 @@ export function doorTexture() {
   ctx.fillRect(0, 380, 256, 132);
   return toTexture(c);
 }
+
+// Tileable normal map of small, overlapping ripples for still cave water.
+export function waterNormalTexture() {
+  const N = 256;
+  const h = new Float32Array(N * N);
+  const waves = Array.from({ length: 14 }, () => ({
+    kx: Math.round(rnd(-6, 6)),
+    kz: Math.round(rnd(-6, 6)) || 1,
+    a: rnd(0.3, 1),
+    p: rnd(0, Math.PI * 2),
+  }));
+  for (let z = 0; z < N; z++)
+    for (let x = 0; x < N; x++) {
+      let v = 0;
+      for (const w of waves) v += (w.a * Math.sin(((w.kx * x + w.kz * z) / N) * Math.PI * 2 + w.p)) / (Math.abs(w.kx) + Math.abs(w.kz));
+      h[z * N + x] = v;
+    }
+  const [c, ctx] = makeCanvas(N, N);
+  const img = ctx.createImageData(N, N);
+  for (let z = 0; z < N; z++)
+    for (let x = 0; x < N; x++) {
+      const dx = h[z * N + ((x + 1) % N)] - h[z * N + ((x + N - 1) % N)];
+      const dz = h[((z + 1) % N) * N + x] - h[((z + N - 1) % N) * N + x];
+      const nx = -dx * 6;
+      const nz = -dz * 6;
+      const l = Math.hypot(nx, nz, 1);
+      const o = (z * N + x) * 4;
+      img.data[o] = (nx / l) * 127 + 128;
+      img.data[o + 1] = (nz / l) * 127 + 128;
+      img.data[o + 2] = (1 / l) * 127 + 128;
+      img.data[o + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  return toTexture(c, { srgb: false });
+}

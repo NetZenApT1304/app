@@ -14,6 +14,7 @@ export const S = 2 * C; // tiles per chunk side
 export const TS = 2.5; // tile size in metres
 export const WH = 3.3; // height of the vault crown
 export const SPRING = 2.55; // height where the vault springs from the walls
+export const LOW_DROP = 0.95; // how far the vault sinks in a cramped chamber (crown 2.35 m, springing 1.6 m)
 
 // Barrel-vault profile: ceiling height at lateral offset u from a corridor's centre line.
 const VR = ((TS / 2) ** 2 + (WH - SPRING) ** 2) / (2 * (WH - SPRING));
@@ -30,6 +31,14 @@ export const STYLE_PARAMS = {
   quarry: { straight: 0.75, loops: 0.2, rooms: 0.4, roomTypes: ['rubble', 'well', 'rubble', 'shrine'] },
   roman: { straight: 0.3, loops: 0.08, rooms: 0.5, roomTypes: ['chapel', 'shrine', 'well', 'sarcophagus'] },
   crypt: { straight: 0.55, loops: 0.1, rooms: 0.6, roomTypes: ['sarcophagus', 'chapel', 'monument', 'lamp', 'sarcophagus'] },
+};
+
+// Some chambers are cramped and low, others have filled with water. Odds per district style.
+const MOODS = {
+  ossuary: { tight: 0.25, flooded: 0.15 },
+  quarry: { tight: 0.3, flooded: 0.35 },
+  roman: { tight: 0.25, flooded: 0.25 },
+  crypt: { tight: 0.22, flooded: 0.22 },
 };
 
 const DISTRICT_NAMES = {
@@ -118,7 +127,33 @@ export class World {
     return this.vaultHeight(i, j, x - i * TS, z - j * TS);
   }
 
+  // The chamber (if any) that contains tile (i, j).
+  roomAt(i, j) {
+    const cx = Math.floor(i / S);
+    const cz = Math.floor(j / S);
+    const r = this.chunk(cx, cz).rooms[0];
+    if (!r) return null;
+    const lx = i - cx * S - r.x0;
+    const lz = j - cz * S - r.z0;
+    return lx >= 0 && lz >= 0 && lx < r.size && lz < r.size ? r : null;
+  }
+
+  ceilDrop(i, j) {
+    const r = this.roomAt(i, j);
+    return r && r.mood === 'tight' ? LOW_DROP : 0;
+  }
+
+  // Water surface height at a world position (0 where the floor is dry).
+  waterAt(x, z) {
+    const r = this.roomAt(Math.round(x / TS), Math.round(z / TS));
+    return r && r.mood === 'flooded' ? r.water : 0;
+  }
+
   vaultHeight(i, j, u, v) {
+    return this._vault(i, j, u, v) - this.ceilDrop(i, j);
+  }
+
+  _vault(i, j, u, v) {
     const alongZ = !this.isWall(i, j - 1) || !this.isWall(i, j + 1);
     const alongX = !this.isWall(i - 1, j) || !this.isWall(i + 1, j);
     let h = -Infinity;
@@ -194,7 +229,21 @@ export class World {
       const z0 = 2 * b + 1;
       const size = 2 * n - 1;
       for (let z = z0; z < z0 + size; z++) for (let x = x0; x < x0 + size; x++) grid[id(x, z)] = 0;
-      rooms.push({ x0, z0, size, type: P.roomTypes[Math.floor(rng() * P.roomTypes.length)], columns: n === 3, turned: rng() < 0.5 });
+      const room = { x0, z0, size, type: P.roomTypes[Math.floor(rng() * P.roomTypes.length)], columns: n === 3, turned: rng() < 0.5, mood: 'normal', water: 0 };
+      // Moods come from their own random stream so the maze itself is unchanged by them.
+      const mr = mulberry32(this.hash(cx, cz, 5));
+      const odds = MOODS[district.style];
+      const floodOdds = district.name.includes('Flooded') ? 0.8 : odds.flooded;
+      const roll = mr();
+      if (roll < odds.tight) {
+        room.mood = 'tight';
+        room.type = 'cramped';
+        room.columns = false;
+      } else if (roll < odds.tight + floodOdds) {
+        room.mood = 'flooded';
+        room.water = 0.14 + mr() * 0.14;
+      }
+      rooms.push(room);
     }
 
     return { cx, cz, key: `${cx},${cz}`, style: district.style, district, grid, rooms };

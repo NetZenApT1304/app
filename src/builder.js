@@ -2,7 +2,7 @@
 // chunk rebuilt after being streamed out looks exactly as it did before.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { S, TS, WH, SPRING, mulberry32 } from './world.js';
+import { S, TS, WH, SPRING, LOW_DROP, mulberry32 } from './world.js';
 
 const DIRS = [
   [1, 0],
@@ -140,6 +140,10 @@ export function buildChunk(world, ch, A, marks = []) {
   const W = (gx, gz) => world.isWall(gx, gz);
   const room = ch.rooms[0];
   const inRoom = (gx, gz) => room && gx - ox >= room.x0 && gx - ox < room.x0 + room.size && gz - oz >= room.z0 && gz - oz < room.z0 + room.size;
+  const tight = room && room.mood === 'tight';
+  const flooded = room && room.mood === 'flooded';
+  // Height drops land at: the water surface in flooded chambers, the floor elsewhere.
+  const wetY = (x, z) => world.waterAt(x, z) + 0.008;
 
   // ---------------------------------------------------------------- helpers
   const flame = (x, y, z, w = 0.42, h = 0.6) => flames.push(x, y, z, w, h, rng() * 100);
@@ -154,6 +158,13 @@ export function buildChunk(world, ch, A, marks = []) {
   const bone = (x, y, z, ry, sc = 1, tilt = 0) => B.add(G.longBone, MT.boneSolid, M(x, y, z, ry, sc, sc, sc, 0, tilt));
   const rock = (x, y, z, sc, mat = MT.stone) => B.add(G.rock, mat, M(x, y, z, rand(0, 6), sc, sc * rand(0.6, 1), sc, rand(0, 3), rand(0, 3)));
   const candles = (x, z, n, baseY = 0, spread = 0.18) => {
+    const water = flooded ? world.waterAt(x, z) : 0;
+    if (baseY < water) {
+      // keep the flames dry: stand the candles on a stone poking out of the water
+      const top = water + 0.05;
+      B.add(G.block, MT.stone, M(x, top / 2, z, rand(0, 3), spread * 2 + 0.16, top, spread * 2 + 0.16));
+      baseY = top;
+    }
     let tallest = null;
     for (let k = 0; k < n; k++) {
       const h = rand(0.08, 0.3);
@@ -396,6 +407,8 @@ export function buildChunk(world, ch, A, marks = []) {
       const wN = W(gx, gz - 1);
       const nWalls = wE + wW + wS + wN;
       const roomTile = inRoom(gx, gz);
+      const lowTile = tight && roomTile;
+      const wetTile = flooded && roomTile;
 
       // arches / shoring across corridors, at the boundary with the next tile
       const support = (px, pz, ry) => {
@@ -406,7 +419,8 @@ export function buildChunk(world, ch, A, marks = []) {
       if (!wS && wE && wW && W(gx + 1, gz + 1) && W(gx - 1, gz + 1)) support(x, z + TS / 2, 0);
       if (!wE && wN && wS && W(gx + 1, gz - 1) && W(gx + 1, gz + 1)) support(x + TS / 2, z, Math.PI / 2);
 
-      for (const [dx, dz] of DIRS) if (W(gx + dx, gz + dz)) decorateFace(gx, gz, dx, dz);
+      // cramped chambers get their own heaps instead (sconces and niches would poke through the low vault)
+      if (!lowTile) for (const [dx, dz] of DIRS) if (W(gx + dx, gz + dz)) decorateFace(gx, gz, dx, dz);
 
       // floor clutter
       for (let k = 0; k < PEBBLES[style]; k++) {
@@ -417,7 +431,7 @@ export function buildChunk(world, ch, A, marks = []) {
         for (let k = 0; k < n; k++) bone(x + rand(-1, 1), 0.03, z + rand(-1, 1), rand(0, 6), rand(0.8, 1.1), rand(-0.1, 0.1));
         if (chance(0.3)) skull(x + rand(-0.9, 0.9), 0, z + rand(-0.9, 0.9), rand(0, 6), 0.95, rand(-0.5, 0.5), rand(-0.8, 0.8));
       }
-      if (chance(PUDDLES[style])) {
+      if (chance(PUDDLES[style]) && !wetTile) {
         const px = x + rand(-0.6, 0.6);
         const pz = z + rand(-0.6, 0.6);
         B.add(G.puddle, MT.puddle, M(px, 0.006, pz, rand(0, 3), rand(0.7, 1.6), 1, rand(0.5, 1.1)));
@@ -433,7 +447,7 @@ export function buildChunk(world, ch, A, marks = []) {
           const len = rand(0.04, 0.28);
           B.add(G.stalactite, MT.calcite, M(px, world.ceilingAt(px, pz) + 0.02, pz, 0, rand(0.6, 1.3), len, rand(0.6, 1.3)));
         }
-        puddles.push(new THREE.Vector3(sx0, 0.008, sz0));
+        puddles.push(new THREE.Vector3(sx0, wetY(sx0, sz0), sz0));
       }
       if (chance(ROOTS[style])) {
         const n = 3 + Math.floor(rng() * 5);
@@ -456,6 +470,147 @@ export function buildChunk(world, ch, A, marks = []) {
     const rz = (oz + room.z0 + mid) * TS;
     const turn = room.turned ? Math.PI / 2 : 0;
     const t = room.type;
+
+    // Walk the chamber's edge: calls fn(gx, gz, dx, dz, wall) for every side facing out of it.
+    const edges = (fn) => {
+      for (let lz = 0; lz < room.size; lz++)
+        for (let lx = 0; lx < room.size; lx++) {
+          const gx = ox + room.x0 + lx;
+          const gz = oz + room.z0 + lz;
+          for (const [dx, dz] of DIRS) if (!inRoom(gx + dx, gz + dz)) fn(gx, gz, dx, dz, W(gx + dx, gz + dz));
+        }
+    };
+
+    if (flooded) {
+      const w = room.water;
+      const span = room.size * TS;
+      const geo = new THREE.PlaneGeometry(span, span, 1, 1);
+      geo.rotateX(-Math.PI / 2);
+      const uvs = geo.attributes.uv;
+      for (let k = 0; k < uvs.count; k++) uvs.setXY(k, uvs.getX(k) * span * 0.35, uvs.getY(k) * span * 0.35);
+      const water = new THREE.Mesh(geo, MT.water);
+      water.position.set(rx, w, rz);
+      water.userData.ownGeometry = true;
+      water.renderOrder = 3;
+      water.receiveShadow = true;
+      group.add(water);
+      edges((gx, gz, dx, dz, wall) => {
+        const ex = gx * TS + (dx * TS) / 2;
+        const ez = gz * TS + (dz * TS) / 2;
+        if (!wall) {
+          // a worn stone sill holds the water back from the passage
+          const h = w + 0.06;
+          B.add(G.block, MT.stone, M(ex, h / 2, ez, dx ? Math.PI / 2 : 0, TS - 0.02, h, 0.34));
+        } else {
+          // tide line and slime where the water meets the wall
+          const tx = -dz;
+          const tz = dx;
+          for (let k = 0; k < 3; k++) {
+            const o = rand(-0.9, 0.9);
+            if (chance(0.5)) rock(ex - dx * 0.1 + tx * o, w - 0.04, ez - dz * 0.1 + tz * o, rand(1, 2.4), MT.darkStone);
+          }
+        }
+      });
+      // things that have drifted into the corners, and places where the roof drips into the pool
+      for (let k = 0; k < room.size * 2; k++) {
+        const px = rx + rand(-span / 2 + 0.4, span / 2 - 0.4);
+        const pz = rz + rand(-span / 2 + 0.4, span / 2 - 0.4);
+        puddles.push(new THREE.Vector3(px, w + 0.008, pz));
+      }
+      for (let k = 0; k < room.size; k++) {
+        const px = rx + rand(-span / 2 + 0.5, span / 2 - 0.5);
+        const pz = rz + rand(-span / 2 + 0.5, span / 2 - 0.5);
+        const r = rng();
+        if (r < 0.4) B.add(G.block, MT.wood, M(px, w + 0.01, pz, rand(0, 6), rand(0.12, 0.2), 0.05, rand(0.6, 1.3), 0, rand(-0.06, 0.06)));
+        else if (r < 0.7) skull(px, w - 0.07, pz, rand(0, 6), 0.95, rand(-0.6, 0.6), rand(-0.9, 0.9));
+        else bone(px, w - 0.01, pz, rand(0, 6), rand(0.8, 1.1), rand(-0.1, 0.1));
+      }
+    }
+
+    if (tight) {
+      // A low, cramped chamber: the vault sits 1 m lower than in the passages, rubble and bones are
+      // heaped against every wall, and squat piers crowd the middle.
+      const bony = style === 'ossuary' || style === 'crypt';
+      const lo = SPRING - LOW_DROP;
+      edges((gx, gz, dx, dz, wall) => {
+        if (!wall) return;
+        const fx = gx * TS + (dx * TS) / 2;
+        const fz = gz * TS + (dz * TS) / 2;
+        const tx = -dz;
+        const tz = dx;
+        const depth = rand(0.6, 0.8);
+        for (let k = 0; k < 9; k++) {
+          const o = rand(-1.3, 1.3);
+          const d = rand(0.05, depth);
+          const sc = rand(2.4, 5) * (1.1 - d / depth * 0.6);
+          rock(fx - dx * d + tx * o, sc * 0.06 * (1 - d / depth) + 0.02, fz - dz * d + tz * o, sc, style === 'quarry' ? MT.pale : MT.stone);
+        }
+        const nb = bony ? 10 : 4;
+        for (let k = 0; k < nb; k++) {
+          const o = rand(-1.2, 1.2);
+          const d = rand(0.1, depth);
+          bone(fx - dx * d + tx * o, rand(0.04, 0.42) * (1 - d / depth), fz - dz * d + tz * o, rand(0, 6), rand(0.8, 1.1), rand(-0.5, 0.5));
+        }
+        const ns = bony ? 5 : 2;
+        for (let k = 0; k < ns; k++) {
+          const o = rand(-1.1, 1.1);
+          const d = rand(0.15, depth);
+          skull(fx - dx * d + tx * o, rand(0.05, 0.35) * (1 - d / depth), fz - dz * d + tz * o, Math.atan2(-dx, -dz) + rand(-1, 1), rand(0.85, 1.0), rand(-0.4, 0.4), rand(-0.5, 0.5));
+        }
+        if (bony && chance(0.6)) B.add(G.bonePlane, MT.bone, M(fx - dx * 0.02, 0.75 - 0.2, fz - dz * 0.02, Math.atan2(-dx, -dz), 1, 0.75));
+        if (chance(0.35)) B.add(G.unitPlane, MT.web, M(fx - dx * 0.3 + tx * rand(-0.8, 0.8), lo + 0.2, fz - dz * 0.3 + tz * rand(-0.8, 0.8), Math.atan2(-dx, -dz) + Math.PI, rand(0.7, 1.1), rand(0.7, 1.1), 1, -Math.PI / 4));
+        block(fx - (dx * depth) / 2, fz - (dz * depth) / 2, dx ? depth / 2 : TS / 2, dz ? depth / 2 : TS / 2);
+      });
+
+      // squat piers of rough masonry where the old roof needed propping
+      const piers =
+        room.size === 3
+          ? [[1, 1]]
+          : [
+              [1, 1],
+              [3, 1],
+              [1, 3],
+              [3, 3],
+            ];
+      for (const [ix, iz] of piers) {
+        const px = (ox + room.x0 + ix) * TS + rand(-0.15, 0.15);
+        const pz = (oz + room.z0 + iz) * TS + rand(-0.15, 0.15);
+        const hw = room.size === 3 ? rand(0.8, 0.95) : rand(0.6, 0.8);
+        const h = world.ceilingAt(px, pz) + 0.1;
+        B.add(G.block, MT.wall[style], M(px, h / 2, pz, rand(-0.2, 0.2), hw * 2, h, hw * 2));
+        for (let k = 0; k < 7; k++) {
+          const a = rand(0, Math.PI * 2);
+          rock(px + Math.cos(a) * (hw + 0.05), 0.04, pz + Math.sin(a) * (hw + 0.05), rand(1.5, 3.2), MT.pale);
+        }
+        if (style === 'quarry') B.add(G.block, MT.wood, M(px + hw + 0.12, h / 2, pz, 0, 0.16, h, 0.16));
+        block(px, pz, hw + 0.08, hw + 0.08);
+      }
+
+      // a heap of the dead at the centre, with a single candle burning on it
+      if (room.size === 5) {
+        for (let k = 0; k < 14; k++) {
+          const layer = k < 8 ? 0 : k < 12 ? 1 : 2;
+          const spread = 0.5 - layer * 0.15;
+          skull(rx + rand(-spread, spread), layer * 0.15, rz + rand(-spread, spread), rand(0, 6), rand(0.85, 1.05), rand(-0.4, 0.4));
+        }
+        for (let k = 0; k < 8; k++) bone(rx + rand(-0.6, 0.6), 0.03, rz + rand(-0.6, 0.6), rand(0, 6), rand(0.8, 1.1), rand(-0.2, 0.2));
+        candles(rx + 0.05, rz + 0.05, 1, 0.42, 0.02);
+        light(rx, 1.0, rz, 'candle');
+        block(rx, rz, 0.55, 0.55);
+      } else {
+        // a candle stub on the pier's foot
+        const px = (ox + room.x0 + 1) * TS;
+        const pz = (oz + room.z0 + 1) * TS + 1.1;
+        candles(px, pz, 2, 0, 0.08);
+        light(px, 0.9, pz + 0.3, 'candle');
+      }
+      // roots and dust threads hanging close over your head
+      for (let k = 0; k < room.size * 3; k++) {
+        const qx = rx + rand(-room.size, room.size) * TS * 0.45;
+        const qz = rz + rand(-room.size, room.size) * TS * 0.45;
+        B.add(G.root, MT.root, M(qx, world.ceilingAt(qx, qz) + 0.04, qz, rand(0, 6), rand(0.6, 1.2), rand(0.15, 0.55), rand(0.6, 1.2), rand(-0.15, 0.15), rand(-0.15, 0.15)));
+      }
+    }
 
     if (room.columns) {
       for (const [ix, iz] of [
@@ -675,6 +830,35 @@ function buildVault(world, ox, oz, material, VN) {
           const p2 = p0 + VN + 1;
           const p3 = p2 + 1;
           idx.push(p0, p1, p2, p1, p3, p2);
+        }
+      }
+
+      // Where a lowered chamber meets a full-height passage, close the step with a vertical band
+      // of vault that follows both curves (visible from either side).
+      if (world.ceilDrop(i, j) === 0) continue;
+      for (const [dx, dz] of DIRS) {
+        const ni = i + dx;
+        const nj = j + dz;
+        if (world.isWall(ni, nj) || world.ceilDrop(ni, nj) > 0) continue;
+        for (const side of [1, -1]) {
+          const sb = pos.length / 3;
+          for (let a = 0; a <= VN; a++) {
+            const t = (a / VN - 0.5) * TS;
+            const eu = dx ? (dx * TS) / 2 : t;
+            const ev = dz ? (dz * TS) / 2 : t;
+            const x = i * TS + eu;
+            const z = j * TS + ev;
+            const lo = world.vaultHeight(i, j, eu, ev);
+            const hi = world.vaultHeight(ni, nj, eu - dx * TS, ev - dz * TS) + 0.02;
+            const w = dx ? z : x;
+            pos.push(x, lo, z, x, hi, z);
+            uv.push(w / TS, lo / TS, w / TS, hi / TS);
+          }
+          for (let a = 0; a < VN; a++) {
+            const q0 = sb + a * 2;
+            if (side > 0) idx.push(q0, q0 + 2, q0 + 1, q0 + 1, q0 + 2, q0 + 3);
+            else idx.push(q0, q0 + 1, q0 + 2, q0 + 1, q0 + 3, q0 + 2);
+          }
         }
       }
     }

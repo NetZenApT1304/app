@@ -56,6 +56,17 @@ The world is divided into districts, each with its own architecture:
 Chambers can hold sarcophagi, chapels, wells, ossuary rotundas, skull shrines, rubble heaps, and
 colonnades with arches between the columns.
 
+Not every chamber is grand:
+
+- **Cramped chambers**: the vault drops a metre lower than the passages, to barely above head height
+  at the walls. Rubble, bones and skulls are heaped against every wall, squat masonry piers crowd
+  the middle, roots hang in your face, and a single candle burns on a heap of the dead. The echo
+  dies away inside. On desktop you stoop automatically.
+- **Flooded chambers**: shin-deep black water held back by worn stone sills at each entrance.
+  Wading slows you down and splashes, rings spread from your legs, drips plink into the pool,
+  candles stand on stones above the waterline, and skulls and planks have drifted into the corners.
+  The Flooded Drifts live up to their name.
+
 ## How it works
 
 - `src/world.js`: the infinite layout. The world is a grid of 10×10-tile chunks, each a small

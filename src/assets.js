@@ -327,6 +327,7 @@ export function createAssets(fogDensity, { low = false } = {}) {
     soot: TEX.sootLineTexture(),
     brick: TEX.brickTextures(),
     door: TEX.doorTexture(),
+    water: TEX.waterNormalTexture(),
   };
   tex.flameHalo.colorSpace = THREE.NoColorSpace;
   for (const t of [tex.masonry.map, tex.masonry.bump]) t.repeat.set(1, 1.2);
@@ -391,6 +392,10 @@ export function createAssets(fogDensity, { low = false } = {}) {
     puddle: low
       ? new THREE.MeshPhongMaterial({ color: 0x07060a, shininess: 90, specular: 0x8a7a60, polygonOffset: true, polygonOffsetFactor: -1 })
       : std({ color: 0x07060a, roughness: 0.04, metalness: 0.6, polygonOffset: true, polygonOffsetFactor: -1 }),
+    // Dark standing water: mostly opaque, with sharp highlights from the torch moving across ripples.
+    water: low
+      ? new THREE.MeshPhongMaterial({ color: 0x121514, shininess: 70, specular: 0x9a8a6a, normalMap: tex.water, normalScale: new THREE.Vector2(0.5, 0.5), transparent: true, opacity: 0.86 })
+      : new THREE.MeshStandardMaterial({ color: 0x111413, roughness: 0.1, metalness: 0.55, normalMap: tex.water, normalScale: new THREE.Vector2(0.4, 0.4), transparent: true, opacity: 0.84 }),
     root: std({ color: 0x3a2a1c, roughness: 1 }),
     plaque: decal({ map: tex.plaques, roughness: 0.85 }),
     graffiti: decal({ map: tex.graffiti, transparent: true, depthWrite: false, roughness: 1 }),
