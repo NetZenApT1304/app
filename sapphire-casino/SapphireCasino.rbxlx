@@ -140,16 +140,6 @@ local title = new("TextLabel", {
 	}),
 	new("UIStroke", { Color = Color3.fromRGB(40, 20, 0), Thickness = 3 }),
 })
-new("TextLabel", {
-	Position = UDim2.fromOffset(0, 252),
-	Size = UDim2.new(1, 0, 0, 24),
-	BackgroundTransparency = 1,
-	Text = "★  L A S   V E G A S  ★",
-	TextColor3 = SAPPHIRE_LIGHT,
-	TextScaled = true,
-	Font = Enum.Font.GothamBold,
-	Parent = center,
-})
 
 local barBack = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
@@ -5309,13 +5299,6 @@ function MainMenu.new(ctx)
 		Parent = logo,
 	})
 	Kit.make("UIStroke", { Color = Color3.fromRGB(40, 20, 0), Thickness = 3, Parent = logo })
-	Kit.label("★  L A S   V E G A S  ★", {
-		Size = UDim2.new(1, 0, 0, 22),
-		Position = UDim2.fromOffset(0, 64),
-		TextColor3 = C.SapphireLight,
-		MaxTextSize = 20,
-		Parent = content,
-	})
 	-- A gentle shine on the logo
 	task.spawn(function()
 		while logo.Parent do
@@ -7056,7 +7039,8 @@ function RacingUI.new(ctx)
 	-- Live updates from the server (kept even while the window is closed)
 	ctx.Remotes.RaceState.OnClientEvent:Connect(function(newState)
 		local oldPhase = state and state.Phase
-		if oldPhase and oldPhase ~= newState.Phase then
+		-- Race sounds only while you're watching the race window
+		if oldPhase and oldPhase ~= newState.Phase and panel.Frame.Visible then
 			if newState.Phase == "Racing" then
 				-- Three-beep start
 				for i = 0, 2 do

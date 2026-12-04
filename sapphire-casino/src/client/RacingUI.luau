@@ -198,7 +198,8 @@ function RacingUI.new(ctx)
 	-- Live updates from the server (kept even while the window is closed)
 	ctx.Remotes.RaceState.OnClientEvent:Connect(function(newState)
 		local oldPhase = state and state.Phase
-		if oldPhase and oldPhase ~= newState.Phase then
+		-- Race sounds only while you're watching the race window
+		if oldPhase and oldPhase ~= newState.Phase and panel.Frame.Visible then
 			if newState.Phase == "Racing" then
 				-- Three-beep start
 				for i = 0, 2 do

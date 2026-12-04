@@ -267,13 +267,6 @@ function MainMenu.new(ctx)
 		Parent = logo,
 	})
 	Kit.make("UIStroke", { Color = Color3.fromRGB(40, 20, 0), Thickness = 3, Parent = logo })
-	Kit.label("★  L A S   V E G A S  ★", {
-		Size = UDim2.new(1, 0, 0, 22),
-		Position = UDim2.fromOffset(0, 64),
-		TextColor3 = C.SapphireLight,
-		MaxTextSize = 20,
-		Parent = content,
-	})
 	-- A gentle shine on the logo
 	task.spawn(function()
 		while logo.Parent do

@@ -138,16 +138,6 @@ local title = new("TextLabel", {
 	}),
 	new("UIStroke", { Color = Color3.fromRGB(40, 20, 0), Thickness = 3 }),
 })
-new("TextLabel", {
-	Position = UDim2.fromOffset(0, 252),
-	Size = UDim2.new(1, 0, 0, 24),
-	BackgroundTransparency = 1,
-	Text = "★  L A S   V E G A S  ★",
-	TextColor3 = SAPPHIRE_LIGHT,
-	TextScaled = true,
-	Font = Enum.Font.GothamBold,
-	Parent = center,
-})
 
 local barBack = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
