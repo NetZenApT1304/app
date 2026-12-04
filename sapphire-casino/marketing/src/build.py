@@ -60,7 +60,7 @@ icon = page(512, 512, f"""
 {gem(121, 52, 270)}
 {sparkles([(108,70,46),(380,120,60),(150,250,30),(350,40,34)])}
 <div class="gold-text" style="position:absolute;left:0;right:0;top:300px;text-align:center;font-size:92px;line-height:1">SAPPHIRE</div>
-<div style="position:absolute;left:0;right:0;top:398px;text-align:center;font-size:44px;font-weight:900;letter-spacing:.32em;color:#cfe3ff;text-shadow:0 4px 0 #06123a,0 0 20px rgba(80,150,255,.8);padding-left:.32em">CASINO</div>
+<div style="position:absolute;left:0;right:0;top:398px;text-align:center;font-size:44px;font-weight:900;letter-spacing:.32em;color:#cfe3ff;text-shadow:0 4px 0 #06123a,0 0 20px rgba(80,150,255,.8);padding-left:.32em">NIGHTS</div>
 """)
 
 # --- Thumbnail 1: hero ---------------------------------------------------------------
@@ -69,7 +69,7 @@ hero = page(1920, 1080, f"""
 <div class="rays"></div>
 {gem(830, 60, 260)}
 {sparkles([(780,90,70),(1110,170,90),(700,300,40),(1220,60,50),(400,120,60),(1500,140,70),(250,700,50),(1650,760,60)])}
-<div class="gold-text" style="position:absolute;left:0;right:0;top:300px;text-align:center;font-size:178px;line-height:1">SAPPHIRE CASINO</div>
+<div class="gold-text" style="position:absolute;left:0;right:0;top:300px;text-align:center;font-size:178px;line-height:1">SAPPHIRE NIGHTS</div>
 <div style="position:absolute;left:0;right:0;top:500px;text-align:center">
   <span class="pill" style="font-size:44px;padding:16px 46px">SLOTS • BLACKJACK • ROULETTE • HOLD'EM • DERBY</span>
 </div>
@@ -122,7 +122,7 @@ vip = page(1920, 1080, f"""
 {sparkles([(300,100,70),(1550,140,90),(160,520,50),(1760,520,60),(900,980,40)])}
 """)
 
-for name, html in {"icon": icon, "thumbnail_1_casino": hero, "thumbnail_2_pvp": pvp, "thumbnail_3_vip": vip}.items():
+for name, html in {"icon": icon, "thumbnail_1_main": hero, "thumbnail_2_pvp": pvp, "thumbnail_3_vip": vip}.items():
     with open(os.path.join(HERE, name + ".html"), "w") as f:
         f.write(html)
 print("built")

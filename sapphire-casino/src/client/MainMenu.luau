@@ -1,4 +1,4 @@
--- The main menu: the casino's home screen. Game tiles open each game's
+-- The main menu: the game's home screen. Game tiles open each game's
 -- window; the bar along the bottom has free chips, the boutique,
 -- leaderboards and sound. It stays behind every window, so closing a game
 -- always brings you back here.
@@ -211,7 +211,7 @@ function MainMenu.new(ctx)
 	end
 
 	-- Logo
-	local logo = Kit.label("SAPPHIRE CASINO", {
+	local logo = Kit.label("SAPPHIRE NIGHTS", {
 		Size = UDim2.new(1, 0, 0, 64),
 		Font = Kit.TitleFont,
 		TextColor3 = Color3.new(1, 1, 1),

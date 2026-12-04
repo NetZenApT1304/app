@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build SapphireCasino.rbxlx from src/ without needing Rojo.
+"""Build SapphireNights.rbxlx from src/ without needing Rojo.
 
 Mirrors default.project.json: *.server.luau -> Script, *.client.luau ->
 LocalScript, other *.luau -> ModuleScript. Open the output in Roblox Studio.
@@ -55,7 +55,7 @@ def scripts_in(directory):
 
 
 def main():
-    output = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "SapphireCasino.rbxlx")
+    output = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "SapphireNights.rbxlx")
     body = item("Workspace", "Workspace")
     for service, chain, src in MAPPING:
         if chain is None:

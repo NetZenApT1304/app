@@ -1,4 +1,4 @@
--- Sapphire Casino client entry point. The game is played entirely on screen:
+-- Sapphire Nights client entry point. The game is played entirely on screen:
 -- a loading screen (ReplicatedFirst), then the main menu, from which each
 -- game opens in its own window. Closing a window returns to the menu.
 local Players = game:GetService("Players")
@@ -36,7 +36,7 @@ Sounds.StartMusic()
 
 -- Game windows, chip counter and toasts sit above the menu.
 local gui = Kit.make("ScreenGui", {
-	Name = "SapphireCasinoUI",
+	Name = "SapphireNightsUI",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
 	DisplayOrder = 2,
@@ -176,5 +176,5 @@ task.spawn(function()
 	end
 	player:SetAttribute("ClientReady", true)
 	task.wait(1.5) -- let the loading screen fade first
-	hud:Toast("Welcome to Sapphire Casino! Grab your free chips at 🎁 FREE CHIPS.", "info")
+	hud:Toast("Welcome to Sapphire Nights! Grab your free chips at 🎁 FREE CHIPS.", "info")
 end)

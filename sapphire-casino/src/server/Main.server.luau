@@ -1,4 +1,4 @@
--- Sapphire Casino server entry point. The whole game is played in on-screen
+-- Sapphire Nights server entry point. The whole game is played in on-screen
 -- menus, so there is no map and players never get an avatar in the world.
 local Players = game:GetService("Players")
 
@@ -35,4 +35,4 @@ Remotes.Functions.GetState.OnServerInvoke = function(player: Player, what: any)
 	return nil
 end
 
-print("[Sapphire Casino] Doors are open.")
+print("[Sapphire Nights] Doors are open.")

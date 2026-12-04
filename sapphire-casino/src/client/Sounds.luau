@@ -1,4 +1,4 @@
--- Plays the casino's sound effects (all on the client, so each player only
+-- Plays the game's sound effects (all on the client, so each player only
 -- hears their own games). IDs live in Config.Sounds.
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -56,7 +56,7 @@ function Sounds.StartMusic()
 		return
 	end
 	local s = Instance.new("Sound")
-	s.Name = "CasinoMusic"
+	s.Name = "LoungeMusic"
 	s.SoundId = def.Id
 	s.Volume = def.Volume or 0.2
 	s.Looped = true

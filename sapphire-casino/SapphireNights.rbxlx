@@ -124,7 +124,7 @@ local title = new("TextLabel", {
 	Position = UDim2.fromOffset(0, 180),
 	Size = UDim2.new(1, 0, 0, 70),
 	BackgroundTransparency = 1,
-	Text = "SAPPHIRE CASINO",
+	Text = "SAPPHIRE NIGHTS",
 	TextColor3 = Color3.new(1, 1, 1),
 	TextScaled = true,
 	Font = Enum.Font.FredokaOne,
@@ -234,13 +234,13 @@ conn:Disconnect()
 gui:Destroy()
 ]]></ProtectedString></Properties></Item>
 </Item>
-<Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX6"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino: every number the games run on lives here.
+<Item class="ReplicatedStorage" referent="RBX7"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX6"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Sapphire Nights: every number the games run on lives here.
 -- Chips are free, play-only money. Never sell them for Robux or let
 -- them be traded for anything of value (see README).
 
 local Config = {}
 
-Config.CasinoName = "Sapphire Casino"
+Config.GameName = "Sapphire Nights"
 
 -- Palette
 Config.Colors = {
@@ -263,7 +263,7 @@ Config.DailyBonusCooldown = 20 * 60 * 60 -- seconds
 Config.BrokeRefillBelow = 5 -- if a player drops below this...
 Config.BrokeRefillAmount = 10 -- ...they can claim this once per cooldown
 Config.BrokeRefillCooldown = 10 * 60
-Config.DataStoreName = "SapphireCasino_v1"
+Config.DataStoreName = "SapphireCasino_v1" -- save names: never rename, or everyone's chips reset
 Config.AutosaveInterval = 120
 
 -- Slots: 3 reels, each symbol drawn independently by weight.
@@ -1492,7 +1492,7 @@ end
 
 return Leaderboards
 ]]></ProtectedString></Properties></Item>
-<Item class="Script" referent="RBX12"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino server entry point. The whole game is played in on-screen
+<Item class="Script" referent="RBX12"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Nights server entry point. The whole game is played in on-screen
 -- menus, so there is no map and players never get an avatar in the world.
 local Players = game:GetService("Players")
 
@@ -1529,7 +1529,7 @@ Remotes.Functions.GetState.OnServerInvoke = function(player: Player, what: any)
 	return nil
 end
 
-print("[Sapphire Casino] Doors are open.")
+print("[Sapphire Nights] Doors are open.")
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Poker</string><ProtectedString name="Source"><![CDATA[-- Texas Hold'em: the player against three house players, fixed-limit.
 --
@@ -4944,7 +4944,7 @@ end
 
 return LeaderboardUI
 ]]></ProtectedString></Properties></Item>
-<Item class="LocalScript" referent="RBX32"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino client entry point. The game is played entirely on screen:
+<Item class="LocalScript" referent="RBX32"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Nights client entry point. The game is played entirely on screen:
 -- a loading screen (ReplicatedFirst), then the main menu, from which each
 -- game opens in its own window. Closing a window returns to the menu.
 local Players = game:GetService("Players")
@@ -4982,7 +4982,7 @@ Sounds.StartMusic()
 
 -- Game windows, chip counter and toasts sit above the menu.
 local gui = Kit.make("ScreenGui", {
-	Name = "SapphireCasinoUI",
+	Name = "SapphireNightsUI",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
 	DisplayOrder = 2,
@@ -5122,10 +5122,10 @@ task.spawn(function()
 	end
 	player:SetAttribute("ClientReady", true)
 	task.wait(1.5) -- let the loading screen fade first
-	hud:Toast("Welcome to Sapphire Casino! Grab your free chips at 🎁 FREE CHIPS.", "info")
+	hud:Toast("Welcome to Sapphire Nights! Grab your free chips at 🎁 FREE CHIPS.", "info")
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">MainMenu</string><ProtectedString name="Source"><![CDATA[-- The main menu: the casino's home screen. Game tiles open each game's
+<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">MainMenu</string><ProtectedString name="Source"><![CDATA[-- The main menu: the game's home screen. Game tiles open each game's
 -- window; the bar along the bottom has free chips, the boutique,
 -- leaderboards and sound. It stays behind every window, so closing a game
 -- always brings you back here.
@@ -5338,7 +5338,7 @@ function MainMenu.new(ctx)
 	end
 
 	-- Logo
-	local logo = Kit.label("SAPPHIRE CASINO", {
+	local logo = Kit.label("SAPPHIRE NIGHTS", {
 		Size = UDim2.new(1, 0, 0, 64),
 		Font = Kit.TitleFont,
 		TextColor3 = Color3.new(1, 1, 1),
@@ -5732,7 +5732,7 @@ function PokerUI.new(ctx)
 		Size = UDim2.new(1, -60, 1, -40),
 		Parent = area,
 	}, { Kit.make("UICorner", { CornerRadius = UDim.new(0.5, 0) }), railStroke })
-	Kit.label("SAPPHIRE CASINO", {
+	Kit.label("SAPPHIRE NIGHTS", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.2),
 		Size = UDim2.fromOffset(300, 30),
@@ -8003,7 +8003,7 @@ end
 
 return SlotsUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX42"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Plays the casino's sound effects (all on the client, so each player only
+<Item class="ModuleScript" referent="RBX42"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Plays the game's sound effects (all on the client, so each player only
 -- hears their own games). IDs live in Config.Sounds.
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8061,7 +8061,7 @@ function Sounds.StartMusic()
 		return
 	end
 	local s = Instance.new("Sound")
-	s.Name = "CasinoMusic"
+	s.Name = "LoungeMusic"
 	s.SoundId = def.Id
 	s.Volume = def.Volume or 0.2
 	s.Looped = true
@@ -8109,7 +8109,7 @@ end
 
 return Sounds
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX43"><Properties><string name="Name">UIKit</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the casino's UI in code.
+<Item class="ModuleScript" referent="RBX43"><Properties><string name="Name">UIKit</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the game's UI in code.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")

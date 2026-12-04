@@ -44,7 +44,7 @@ function PokerUI.new(ctx)
 		Size = UDim2.new(1, -60, 1, -40),
 		Parent = area,
 	}, { Kit.make("UICorner", { CornerRadius = UDim.new(0.5, 0) }), railStroke })
-	Kit.label("SAPPHIRE CASINO", {
+	Kit.label("SAPPHIRE NIGHTS", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.2),
 		Size = UDim2.fromOffset(300, 30),

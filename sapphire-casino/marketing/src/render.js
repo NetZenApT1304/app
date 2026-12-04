@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const sizes = {
   icon: [512, 512],
-  thumbnail_1_casino: [1920, 1080],
+  thumbnail_1_main: [1920, 1080],
   thumbnail_2_pvp: [1920, 1080],
   thumbnail_3_vip: [1920, 1080],
 };

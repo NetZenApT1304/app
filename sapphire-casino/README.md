@@ -1,8 +1,8 @@
-# 💎 Sapphire Casino (Roblox)
+# 💎 Sapphire Nights (Roblox)
 
-A Vegas-style casino played entirely on screen with free in-game chips. There's no map and no walking around: players get a **loading screen**, then a **main menu**, and every game opens in its own window. Closing a window takes you back to the menu.
+A Vegas-style card and table game played entirely on screen with free in-game chips. There's no map and no walking around: players get a **loading screen**, then a **main menu**, and every game opens in its own window. Closing a window takes you back to the menu.
 
-- **Loading screen**: a spinning sapphire, the gold Sapphire Casino logo, twinkling stars and a progress bar with casino tips. It replaces Roblox's default loading screen and fades into the menu once your chips have loaded.
+- **Loading screen**: a spinning sapphire, the gold Sapphire Nights logo, twinkling stars and a progress bar with casino tips. It replaces Roblox's default loading screen and fades into the menu once your chips have loaded.
 - **Main menu**: an animated backdrop of drifting card suits, your chip counter, a profile card with your headshot and equipped title, six game tiles and a bottom bar (🎁 Free Chips, 🛍 Boutique, 🏆 Leaderboards, 🔊 Sound).
 
 The games:
@@ -34,7 +34,7 @@ There are also **global leaderboards** for Most Chips and Biggest Win, saved acr
 
 ### Quickest: open the ready-made place file
 
-Download `SapphireCasino.rbxlx` from this folder and double-click it (or File → Open in Studio), then press **Play**.
+Download `SapphireNights.rbxlx` from this folder and double-click it (or File → Open in Studio), then press **Play**.
 If you change any code under `src/`, rebuild it with `python3 tools/build_place.py`.
 
 ### Option A: Rojo (recommended)
@@ -52,7 +52,7 @@ If you change any code under `src/`, rebuild it with `python3 tools/build_place.
 Or build a place file and open it directly:
 
 ```bash
-rojo build -o SapphireCasino.rbxlx
+rojo build -o SapphireNights.rbxlx
 ```
 
 ### Option B: Copy and paste (no tools)
@@ -186,6 +186,9 @@ src/
 The server makes every decision: random results, bet checks, balances and payouts. The client only sends a bet and animates what comes back, so exploiters can't hand themselves wins or chips.
 
 ## ⚠️ Roblox rules on gambling
+
+Roblox doesn't allow the word "casino" in an experience's name, so the game is called **Sapphire Nights** and nothing players see says "casino". The save names in `Config` (`SapphireCasino_v1` and the leaderboard stores) still say it: players never see those, and renaming them would reset everyone's chips.
+
 
 Read this before you publish. Roblox does not allow gambling with Robux or anything that has real-world value.
 

@@ -1,10 +1,10 @@
--- Sapphire Casino: every number the games run on lives here.
+-- Sapphire Nights: every number the games run on lives here.
 -- Chips are free, play-only money. Never sell them for Robux or let
 -- them be traded for anything of value (see README).
 
 local Config = {}
 
-Config.CasinoName = "Sapphire Casino"
+Config.GameName = "Sapphire Nights"
 
 -- Palette
 Config.Colors = {
@@ -27,7 +27,7 @@ Config.DailyBonusCooldown = 20 * 60 * 60 -- seconds
 Config.BrokeRefillBelow = 5 -- if a player drops below this...
 Config.BrokeRefillAmount = 10 -- ...they can claim this once per cooldown
 Config.BrokeRefillCooldown = 10 * 60
-Config.DataStoreName = "SapphireCasino_v1"
+Config.DataStoreName = "SapphireCasino_v1" -- save names: never rename, or everyone's chips reset
 Config.AutosaveInterval = 120
 
 -- Slots: 3 reels, each symbol drawn independently by weight.

@@ -1,4 +1,4 @@
--- Small helpers for building the casino's UI in code.
+-- Small helpers for building the game's UI in code.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
