@@ -20,6 +20,11 @@ The whole map is built by script when the server starts, so there's nothing to m
 
 ## Run it in Roblox Studio
 
+### Quickest: open the ready-made place file
+
+Download `SapphireCasino.rbxlx` from this folder and double-click it (or File → Open in Studio), then press **Play**.
+If you change any code under `src/`, rebuild it with `python3 tools/build_place.py`.
+
 ### Option A: Rojo (recommended)
 
 1. Install [Rojo](https://rojo.space/docs/v7/getting-started/installation/) (7.4 or newer) and the Rojo Studio plugin.

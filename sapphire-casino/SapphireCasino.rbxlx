@@ -1,0 +1,5019 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Workspace" referent="RBX1"><Properties><string name="Name">Workspace</string></Properties></Item>
+<Item class="ReplicatedStorage" referent="RBX5"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX4"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX2"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino: every number the games run on lives here.
+-- Chips are free, play-only money. Never sell them for Robux or let
+-- them be traded for anything of value (see README).
+
+local Config = {}
+
+Config.CasinoName = "Sapphire Casino"
+
+-- Palette (shared by the map and the UI)
+Config.Colors = {
+	Sapphire = Color3.fromRGB(15, 82, 186),
+	SapphireLight = Color3.fromRGB(80, 150, 255),
+	SapphireDark = Color3.fromRGB(8, 22, 58),
+	Gold = Color3.fromRGB(240, 190, 70),
+	Felt = Color3.fromRGB(10, 90, 60),
+	Red = Color3.fromRGB(200, 30, 45),
+	Black = Color3.fromRGB(20, 20, 24),
+	White = Color3.fromRGB(245, 245, 250),
+	Panel = Color3.fromRGB(14, 20, 40),
+	PanelLight = Color3.fromRGB(28, 40, 75),
+}
+
+-- Economy
+Config.StartingChips = 50
+Config.DailyBonus = 10
+Config.DailyBonusCooldown = 20 * 60 * 60 -- seconds
+Config.BrokeRefillBelow = 5 -- if a player drops below this...
+Config.BrokeRefillAmount = 10 -- ...they can claim this once per cooldown
+Config.BrokeRefillCooldown = 10 * 60
+Config.DataStoreName = "SapphireCasino_v1"
+Config.AutosaveInterval = 120
+
+-- Slots: 3 reels, each symbol drawn independently by weight.
+-- With these numbers the machine returns about 94% of what is bet.
+Config.Slots = {
+	MinBet = 1,
+	MaxBet = 1000,
+	SpinCooldown = 1.2,
+	Symbols = {
+		{ Id = "Cherry", Icon = "🍒", Weight = 30, Three = 8 },
+		{ Id = "Lemon", Icon = "🍋", Weight = 25, Three = 15 },
+		{ Id = "Bell", Icon = "🔔", Weight = 18, Three = 25 },
+		{ Id = "Bar", Icon = "BAR", Weight = 14, Three = 50, Pair = 1 },
+		{ Id = "Seven", Icon = "7", Weight = 8, Three = 100, Pair = 2 },
+		{ Id = "Sapphire", Icon = "💎", Weight = 5, Three = 300, Pair = 4 },
+	},
+}
+
+-- Blackjack: 6-deck shoe, dealer stands on soft 17, blackjack pays 3:2.
+Config.Blackjack = {
+	MinBet = 5,
+	MaxBet = 5000,
+	Decks = 6,
+	ReshuffleBelow = 60, -- cards left in the shoe
+}
+
+-- Roulette: single-zero (European) wheel.
+Config.Roulette = {
+	MinChip = 1,
+	MaxTotalBet = 10000,
+	SpinCooldown = 2,
+	RedNumbers = { 1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36 },
+}
+
+-- Electric horse racing
+Config.Racing = {
+	MinBet = 1,
+	MaxBet = 5000,
+	BettingTime = 30,
+	RaceTime = 18, -- roughly how long the winner takes
+	ResultsTime = 8,
+	HouseCut = 0.08, -- payouts are 92% of fair odds
+	Horses = {
+		{ Name = "Blue Lightning", Color = Color3.fromRGB(40, 110, 255) },
+		{ Name = "Neon Nugget", Color = Color3.fromRGB(255, 200, 40) },
+		{ Name = "Ruby Rocket", Color = Color3.fromRGB(220, 40, 60) },
+		{ Name = "Emerald Volt", Color = Color3.fromRGB(40, 200, 100) },
+		{ Name = "Violet Voltage", Color = Color3.fromRGB(160, 70, 230) },
+		{ Name = "Silver Spark", Color = Color3.fromRGB(200, 205, 215) },
+	},
+}
+
+-- Leaderboards (global, saved across all servers)
+Config.Leaderboards = {
+	ChipsStore = "SapphireCasino_TopChips_v1",
+	BiggestWinStore = "SapphireCasino_TopWins_v1",
+	Size = 10,
+	RefreshInterval = 60, -- seconds between refreshes of the global boards
+}
+
+-- Sound effects. These default to sounds that ship inside Roblox itself
+-- (rbxasset://sounds/...), so they work without uploading anything.
+-- To use better ones, find sounds in the Creator Store (Toolbox > Audio),
+-- copy each asset ID, and paste it in as "rbxassetid://123456789".
+-- An empty Id turns that sound off.
+Config.Sounds = {
+	Click = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.35 },
+	Chip = { Id = "rbxasset://sounds/button.wav", Volume = 0.5, Speed = 1.2 },
+	ReelTick = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.2, Speed = 1.7 },
+	ReelStop = { Id = "rbxasset://sounds/snap.wav", Volume = 0.6 },
+	Card = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.45, Speed = 1.5 },
+	BallTick = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.25, Speed = 2.4 },
+	Win = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.7, Speed = 1.2 },
+	BigWin = { Id = "rbxasset://sounds/victory.wav", Volume = 0.8 },
+	Lose = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.35, Speed = 0.55 },
+	Coins = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 1.5 },
+	RaceStart = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 1, Speed = 0.8 },
+	RaceFinish = { Id = "rbxasset://sounds/victory.wav", Volume = 1 },
+	-- Background lounge music. Paste a music asset ID here to turn it on.
+	Music = { Id = "", Volume = 0.2 },
+}
+
+-- Shop: cosmetics bought with chips. Prices are in chips.
+-- Category is "Title" (text over your head), "Trail" (follows you) or "Aura" (effects around you).
+-- Keep the shop chips-only: never sell chips or these items for Robux (see README).
+local function seq(...: Color3): ColorSequence
+	local colors = { ... }
+	if #colors == 1 then
+		return ColorSequence.new(colors[1])
+	end
+	local keys = {}
+	for i, c in colors do
+		table.insert(keys, ColorSequenceKeypoint.new((i - 1) / (#colors - 1), c))
+	end
+	return ColorSequence.new(keys)
+end
+
+Config.Shop = {
+	Categories = { "Title", "Trail", "Aura", "Pass" },
+	Items = {
+		-- Titles
+		{ Id = "title_rookie", Category = "Title", Name = "Lucky Rookie", Price = 100, Text = "Lucky Rookie", Color = Color3.fromRGB(200, 230, 255) },
+		{ Id = "title_regular", Category = "Title", Name = "Strip Regular", Price = 400, Text = "Strip Regular", Color = Color3.fromRGB(120, 255, 160) },
+		{ Id = "title_shark", Category = "Title", Name = "Card Shark", Price = 1500, Text = "🦈 Card Shark", Color = Color3.fromRGB(80, 170, 255) },
+		{ Id = "title_roller", Category = "Title", Name = "High Roller", Price = 5000, Text = "💰 High Roller", Color = Color3.fromRGB(255, 205, 70) },
+		{ Id = "title_legend", Category = "Title", Name = "Jackpot Legend", Price = 20000, Text = "🎰 Jackpot Legend", Color = Color3.fromRGB(255, 90, 200) },
+		{ Id = "title_royalty", Category = "Title", Name = "Sapphire Royalty", Price = 100000, Text = "👑 Sapphire Royalty", Color = Color3.fromRGB(90, 160, 255) },
+
+		-- Trails
+		{ Id = "trail_blue", Category = "Trail", Name = "Neon Blue", Price = 250, Colors = seq(Color3.fromRGB(40, 120, 255)) },
+		{ Id = "trail_ruby", Category = "Trail", Name = "Ruby Streak", Price = 1000, Colors = seq(Color3.fromRGB(255, 40, 70), Color3.fromRGB(120, 0, 30)) },
+		{ Id = "trail_gold", Category = "Trail", Name = "Gold Rush", Price = 3000, Colors = seq(Color3.fromRGB(255, 230, 120), Color3.fromRGB(200, 140, 20)) },
+		{ Id = "trail_vegas", Category = "Trail", Name = "Vegas Lights", Price = 12000, Colors = seq(Color3.fromRGB(255, 60, 200), Color3.fromRGB(60, 140, 255), Color3.fromRGB(255, 220, 60)) },
+		{
+			Id = "trail_rainbow",
+			Category = "Trail",
+			Name = "Rainbow Jackpot",
+			Price = 40000,
+			Colors = seq(
+				Color3.fromRGB(255, 60, 60),
+				Color3.fromRGB(255, 180, 40),
+				Color3.fromRGB(255, 255, 60),
+				Color3.fromRGB(60, 220, 90),
+				Color3.fromRGB(60, 140, 255),
+				Color3.fromRGB(170, 70, 255)
+			),
+		},
+
+		-- Auras
+		{ Id = "aura_sparkle", Category = "Aura", Name = "Lucky Sparkles", Price = 500, Effect = "Sparkles", Color = Color3.fromRGB(255, 230, 120) },
+		{ Id = "aura_glow", Category = "Aura", Name = "Sapphire Glow", Price = 2500, Effect = "Glow", Color = Color3.fromRGB(60, 140, 255) },
+		{ Id = "aura_smoke", Category = "Aura", Name = "Golden Haze", Price = 8000, Effect = "Smoke", Color = Color3.fromRGB(255, 210, 90) },
+		{ Id = "aura_fire", Category = "Aura", Name = "Blue Flames", Price = 25000, Effect = "Fire", Color = Color3.fromRGB(60, 150, 255) },
+		{ Id = "aura_royal", Category = "Aura", Name = "Royal Radiance", Price = 150000, Effect = "Royal", Color = Color3.fromRGB(170, 90, 255) },
+
+		-- Passes (bought once, always active)
+		{
+			Id = "vip_lounge",
+			Category = "Pass",
+			Name = "VIP Lounge Pass",
+			Price = 10000,
+			Description = "Lifetime entry to the VIP Lounge: Diamond slots (max bet 10K), a high-limit blackjack table (max bet 50K) and 50 free chips a day at the VIP bar.",
+		},
+	},
+}
+
+-- VIP Lounge (unlocked by the pass above)
+Config.VIP = {
+	PassId = "vip_lounge",
+	DailyBonus = 50,
+	DailyBonusCooldown = 20 * 60 * 60,
+	SlotsMaxBet = 10000,
+	BlackjackMaxBet = 50000,
+}
+
+-- Quick lookup by id
+Config.ShopById = {}
+for _, item in Config.Shop.Items do
+	Config.ShopById[item.Id] = item
+end
+
+return Config
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Util</string><ProtectedString name="Source"><![CDATA[local Config = require(script.Parent.Config)
+
+local Util = {}
+
+local redSet: { [number]: boolean } = {}
+for _, n in Config.Roulette.RedNumbers do
+	redSet[n] = true
+end
+
+-- 12345 -> "12,345"
+function Util.FormatChips(n: number): string
+	local s = tostring(math.floor(math.abs(n)))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	if out:sub(1, 1) == "," then
+		out = out:sub(2)
+	end
+	return (if n < 0 then "-" else "") .. out
+end
+
+function Util.RouletteColor(n: number): string
+	if n == 0 then
+		return "Green"
+	end
+	return if redSet[n] then "Red" else "Black"
+end
+
+return Util
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX18"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX17"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Blackjack</string><ProtectedString name="Source"><![CDATA[-- Blackjack: one private hand per player against the house dealer.
+-- 6-deck shoe, dealer stands on all 17s, blackjack pays 3:2, double on any first two cards.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+type Card = { Rank: string, Suit: string }
+type Hand = { Card }
+type Table = {
+	Shoe: { Card },
+	Phase: string, -- "Idle" | "Playing"
+	Bet: number,
+	Player: Hand,
+	Dealer: Hand,
+	Result: string?,
+	Payout: number,
+}
+
+local Blackjack = {}
+
+local RANKS = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }
+local SUITS = { "♠", "♥", "♦", "♣" }
+local rng = Random.new()
+local tables: { [Player]: Table } = {}
+
+local function newShoe(): { Card }
+	local shoe = {}
+	for _ = 1, Config.Blackjack.Decks do
+		for _, suit in SUITS do
+			for _, rank in RANKS do
+				table.insert(shoe, { Rank = rank, Suit = suit })
+			end
+		end
+	end
+	-- Fisher-Yates shuffle
+	for i = #shoe, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		shoe[i], shoe[j] = shoe[j], shoe[i]
+	end
+	return shoe
+end
+
+local function draw(t: Table): Card
+	if #t.Shoe == 0 then
+		t.Shoe = newShoe()
+	end
+	return table.remove(t.Shoe) :: Card
+end
+
+-- Returns the best total and whether it is "soft" (an ace counted as 11).
+local function total(hand: Hand): (number, boolean)
+	local sum, aces = 0, 0
+	for _, card in hand do
+		if card.Rank == "A" then
+			sum += 1
+			aces += 1
+		elseif card.Rank == "J" or card.Rank == "Q" or card.Rank == "K" then
+			sum += 10
+		else
+			sum += tonumber(card.Rank) :: number
+		end
+	end
+	if aces > 0 and sum + 10 <= 21 then
+		return sum + 10, true
+	end
+	return sum, false
+end
+
+local function isBlackjack(hand: Hand): boolean
+	return #hand == 2 and (total(hand)) == 21
+end
+
+local function getTable(player: Player): Table
+	local t = tables[player]
+	if not t then
+		t = { Shoe = newShoe(), Phase = "Idle", Bet = 0, Player = {}, Dealer = {}, Result = nil, Payout = 0 }
+		tables[player] = t
+	end
+	return t
+end
+
+local function settle(player: Player, t: Table, result: string, multiplier: number)
+	t.Phase = "Idle"
+	t.Result = result
+	t.Payout = math.floor(t.Bet * multiplier)
+	if t.Payout > 0 then
+		Economy.Credit(player, t.Payout)
+		if t.Payout > t.Bet then
+			Economy.RecordWin(player, t.Payout, t.Bet)
+		end
+	end
+end
+
+local function dealerPlays(player: Player, t: Table)
+	while (total(t.Dealer)) < 17 do
+		table.insert(t.Dealer, draw(t))
+	end
+	local p, d = total(t.Player), total(t.Dealer)
+	if d > 21 then
+		settle(player, t, "Dealer busts. You win!", 2)
+	elseif p > d then
+		settle(player, t, "You win!", 2)
+	elseif p == d then
+		settle(player, t, "Push. Bet returned.", 1)
+	else
+		settle(player, t, "Dealer wins.", 0)
+	end
+end
+
+-- What the client is allowed to see. The dealer's hole card stays hidden mid-hand.
+local function view(player: Player, t: Table)
+	local dealerCards = {}
+	for i, card in t.Dealer do
+		if t.Phase == "Playing" and i == 2 then
+			table.insert(dealerCards, { Rank = "?", Suit = "" })
+		else
+			table.insert(dealerCards, card)
+		end
+	end
+	local dealerTotal = if t.Phase == "Playing" and #t.Dealer > 0 then (total({ t.Dealer[1] })) else (total(t.Dealer))
+	return {
+		ok = true,
+		phase = t.Phase,
+		bet = t.Bet,
+		player = t.Player,
+		playerTotal = (total(t.Player)),
+		dealer = dealerCards,
+		dealerTotal = dealerTotal,
+		result = t.Result,
+		payout = t.Payout,
+		canDouble = t.Phase == "Playing" and #t.Player == 2 and Economy.Get(player) >= t.Bet,
+		balance = Economy.Get(player),
+	}
+end
+
+local function fail(message: string)
+	return { ok = false, message = message }
+end
+
+local actions = {}
+
+function actions.Deal(player: Player, t: Table, bet: any, tableModel: any)
+	if t.Phase ~= "Idle" then
+		return fail("Finish your current hand first")
+	end
+	-- The VIP high limit table allows bigger bets, for pass holders only
+	local vipTable = typeof(tableModel) == "Instance" and tableModel:HasTag("BlackjackTable") and tableModel:GetAttribute("VIP") == true
+	if vipTable and not Economy.IsVIP(player) then
+		return fail("This table is for VIP Lounge Pass holders")
+	end
+	local maxBet = if vipTable then Config.VIP.BlackjackMaxBet else Config.Blackjack.MaxBet
+	local amount = Economy.CleanBet(bet, Config.Blackjack.MinBet, maxBet)
+	if not amount then
+		return fail("Bet must be between " .. Config.Blackjack.MinBet .. " and " .. Util.FormatChips(maxBet))
+	end
+	if not Economy.TryDebit(player, amount) then
+		return fail("Not enough chips")
+	end
+	if #t.Shoe < Config.Blackjack.ReshuffleBelow then
+		t.Shoe = newShoe()
+	end
+
+	t.Phase = "Playing"
+	t.Bet = amount
+	t.Result = nil
+	t.Payout = 0
+	t.Player = { draw(t) }
+	t.Dealer = { draw(t) }
+	table.insert(t.Player, draw(t))
+	table.insert(t.Dealer, draw(t))
+
+	local pBJ, dBJ = isBlackjack(t.Player), isBlackjack(t.Dealer)
+	if pBJ and dBJ then
+		settle(player, t, "Both have blackjack. Push.", 1)
+	elseif pBJ then
+		settle(player, t, "BLACKJACK! Pays 3 to 2.", 2.5)
+	elseif dBJ then
+		settle(player, t, "Dealer has blackjack.", 0)
+	end
+	return view(player, t)
+end
+
+function actions.Hit(player: Player, t: Table)
+	if t.Phase ~= "Playing" then
+		return fail("No hand in play")
+	end
+	table.insert(t.Player, draw(t))
+	local p = total(t.Player)
+	if p > 21 then
+		settle(player, t, "Bust! Dealer wins.", 0)
+	elseif p == 21 then
+		dealerPlays(player, t)
+	end
+	return view(player, t)
+end
+
+function actions.Stand(player: Player, t: Table)
+	if t.Phase ~= "Playing" then
+		return fail("No hand in play")
+	end
+	dealerPlays(player, t)
+	return view(player, t)
+end
+
+function actions.Double(player: Player, t: Table)
+	if t.Phase ~= "Playing" or #t.Player ~= 2 then
+		return fail("You can only double on your first two cards")
+	end
+	if not Economy.TryDebit(player, t.Bet) then
+		return fail("Not enough chips to double")
+	end
+	t.Bet *= 2
+	table.insert(t.Player, draw(t))
+	if (total(t.Player)) > 21 then
+		settle(player, t, "Bust! Dealer wins.", 0)
+	else
+		dealerPlays(player, t)
+	end
+	return view(player, t)
+end
+
+function actions.View(player: Player, t: Table)
+	return view(player, t)
+end
+
+function Blackjack.Init()
+	Remotes.Functions.Blackjack.OnServerInvoke = function(player: Player, action: any, bet: any, tableModel: any)
+		if not Economy.IsReady(player) then
+			return fail("Still loading...")
+		end
+		local handler = type(action) == "string" and actions[action]
+		if not handler then
+			return fail("Unknown action")
+		end
+		return handler(player, getTable(player), bet, tableModel)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		tables[player] = nil -- a hand in progress is forfeited
+	end)
+end
+
+return Blackjack
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Economy</string><ProtectedString name="Source"><![CDATA[-- Chip balances: loading, saving, debiting and crediting.
+-- Every game goes through TryDebit / Credit, so balances never go negative
+-- and the client never decides how many chips anyone has.
+local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Remotes = require(script.Parent.Remotes)
+local Leaderboards = require(script.Parent.Leaderboards)
+
+type Profile = {
+	Chips: number,
+	LastDaily: number,
+	LastRefill: number,
+	LastVIPDaily: number,
+	BiggestWin: number,
+	Owned: { [string]: boolean }, -- shop item ids
+	Equipped: { [string]: string }, -- category -> item id
+	Loaded: boolean, -- false if the DataStore failed: we must not overwrite their save
+}
+
+local Economy = {}
+
+local profiles: { [Player]: Profile } = {}
+
+-- Fires (player) once a player's profile has loaded.
+local loadedEvent = Instance.new("BindableEvent")
+Economy.Loaded = loadedEvent.Event
+
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(Config.DataStoreName)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[Sapphire] DataStore unavailable, chips will not save:", result)
+	end
+end
+
+local function key(player: Player): string
+	return "player_" .. player.UserId
+end
+
+local function syncLeaderstats(player: Player)
+	local profile = profiles[player]
+	local stats = player:FindFirstChild("leaderstats")
+	if profile and stats then
+		local chips = stats:FindFirstChild("Chips") :: IntValue?
+		if chips then
+			chips.Value = profile.Chips
+		end
+		local best = stats:FindFirstChild("Biggest Win") :: IntValue?
+		if best then
+			best.Value = profile.BiggestWin
+		end
+	end
+	if profile then
+		player:SetAttribute("Chips", profile.Chips)
+		player:SetAttribute("BiggestWin", profile.BiggestWin)
+		player:SetAttribute("VIP", profile.Owned[Config.VIP.PassId] == true)
+	end
+end
+
+local function load(player: Player)
+	local profile: Profile = {
+		Chips = Config.StartingChips,
+		LastDaily = 0,
+		LastRefill = 0,
+		LastVIPDaily = 0,
+		BiggestWin = 0,
+		Owned = {},
+		Equipped = {},
+		Loaded = store == nil, -- no store at all (e.g. Studio without API access): play locally
+	}
+
+	if store then
+		local ok, data = false, nil
+		for attempt = 1, 3 do
+			ok, data = pcall(function()
+				return (store :: DataStore):GetAsync(key(player))
+			end)
+			if ok then
+				break
+			end
+			task.wait(attempt)
+		end
+		if ok then
+			profile.Loaded = true
+			if type(data) == "table" then
+				profile.Chips = tonumber(data.Chips) or profile.Chips
+				profile.LastDaily = tonumber(data.LastDaily) or 0
+				profile.LastRefill = tonumber(data.LastRefill) or 0
+				profile.LastVIPDaily = tonumber(data.LastVIPDaily) or 0
+				profile.BiggestWin = tonumber(data.BiggestWin) or 0
+				if type(data.Owned) == "table" then
+					for id, owned in data.Owned do
+						if type(id) == "string" and owned == true then
+							profile.Owned[id] = true
+						end
+					end
+				end
+				if type(data.Equipped) == "table" then
+					for category, id in data.Equipped do
+						if type(category) == "string" and type(id) == "string" and profile.Owned[id] then
+							profile.Equipped[category] = id
+						end
+					end
+				end
+			end
+		else
+			warn("[Sapphire] Could not load data for", player.Name, data)
+			Remotes.Toast(player, "Couldn't load your saved chips. Progress this session won't be saved.", "error")
+		end
+	end
+
+	profiles[player] = profile
+
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	local chips = Instance.new("IntValue")
+	chips.Name = "Chips"
+	chips.Parent = leaderstats
+	local best = Instance.new("IntValue")
+	best.Name = "Biggest Win"
+	best.Parent = leaderstats
+	leaderstats.Parent = player
+
+	syncLeaderstats(player)
+	loadedEvent:Fire(player)
+end
+
+local function save(player: Player)
+	local profile = profiles[player]
+	if not profile or not store or not profile.Loaded then
+		return
+	end
+	local data = {
+		Chips = profile.Chips,
+		LastDaily = profile.LastDaily,
+		LastRefill = profile.LastRefill,
+		LastVIPDaily = profile.LastVIPDaily,
+		BiggestWin = profile.BiggestWin,
+		Owned = profile.Owned,
+		Equipped = profile.Equipped,
+	}
+	local ok, err = pcall(function()
+		(store :: DataStore):SetAsync(key(player), data, { player.UserId })
+	end)
+	if not ok then
+		warn("[Sapphire] Save failed for", player.Name, err)
+	end
+	Leaderboards.Submit(player, data.Chips, data.BiggestWin)
+end
+
+function Economy.Get(player: Player): number
+	local profile = profiles[player]
+	return if profile then profile.Chips else 0
+end
+
+function Economy.IsReady(player: Player): boolean
+	return profiles[player] ~= nil
+end
+
+-- Shop inventory ------------------------------------------------------------
+
+function Economy.Owns(player: Player, itemId: string): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.Owned[itemId] == true
+end
+
+function Economy.Grant(player: Player, itemId: string)
+	local profile = profiles[player]
+	if profile then
+		profile.Owned[itemId] = true
+		syncLeaderstats(player) -- updates the VIP attribute if this was the pass
+	end
+end
+
+function Economy.IsVIP(player: Player): boolean
+	return Economy.Owns(player, Config.VIP.PassId)
+end
+
+-- A copy of what the player owns and has equipped.
+function Economy.GetInventory(player: Player): ({ [string]: boolean }, { [string]: string })
+	local profile = profiles[player]
+	if not profile then
+		return {}, {}
+	end
+	return table.clone(profile.Owned), table.clone(profile.Equipped)
+end
+
+-- Equip an owned item in a category, or pass nil to take that category off.
+function Economy.SetEquipped(player: Player, category: string, itemId: string?)
+	local profile = profiles[player]
+	if profile then
+		profile.Equipped[category] = itemId
+	end
+end
+
+-- Returns a whole-number bet, or nil if the value isn't a valid bet.
+function Economy.CleanBet(value: any, min: number, max: number): number?
+	if type(value) ~= "number" or value ~= value then -- NaN check
+		return nil
+	end
+	local n = math.floor(value)
+	if n < min or n > max then
+		return nil
+	end
+	return n
+end
+
+function Economy.TryDebit(player: Player, amount: number): boolean
+	local profile = profiles[player]
+	if not profile or amount <= 0 or profile.Chips < amount then
+		return false
+	end
+	profile.Chips -= amount
+	syncLeaderstats(player)
+	return true
+end
+
+function Economy.Credit(player: Player, amount: number)
+	local profile = profiles[player]
+	if not profile or amount <= 0 then
+		return
+	end
+	profile.Chips += math.floor(amount)
+	syncLeaderstats(player)
+end
+
+-- Call with the total paid back on a winning bet (stake included) and the stake.
+function Economy.RecordWin(player: Player, payout: number, stake: number)
+	local profile = profiles[player]
+	local profit = payout - stake
+	if profile and profit > profile.BiggestWin then
+		profile.BiggestWin = profit
+		syncLeaderstats(player)
+	end
+end
+
+-- kind: "Daily" or "Refill"
+function Economy.Claim(player: Player, kind: string): (boolean, string)
+	local profile = profiles[player]
+	if not profile then
+		return false, "Still loading..."
+	end
+	local now = os.time()
+	if kind == "Daily" then
+		local wait = profile.LastDaily + Config.DailyBonusCooldown - now
+		if wait > 0 then
+			return false, string.format("Daily bonus ready in %dh %dm", wait // 3600, (wait % 3600) // 60)
+		end
+		profile.LastDaily = now
+		Economy.Credit(player, Config.DailyBonus)
+		return true, "Daily bonus: +" .. Util.FormatChips(Config.DailyBonus) .. " chips!"
+	elseif kind == "VIPDaily" then
+		if not profile.Owned[Config.VIP.PassId] then
+			return false, "The VIP bar is for VIP Lounge Pass holders."
+		end
+		local wait = profile.LastVIPDaily + Config.VIP.DailyBonusCooldown - now
+		if wait > 0 then
+			return false, string.format("Your next VIP drink is ready in %dh %dm", wait // 3600, (wait % 3600) // 60)
+		end
+		profile.LastVIPDaily = now
+		Economy.Credit(player, Config.VIP.DailyBonus)
+		return true, "🍸 Cheers, VIP! +" .. Util.FormatChips(Config.VIP.DailyBonus) .. " chips."
+	elseif kind == "Refill" then
+		if profile.Chips >= Config.BrokeRefillBelow then
+			return false, "Refills are only for players under " .. Config.BrokeRefillBelow .. " chips."
+		end
+		local wait = profile.LastRefill + Config.BrokeRefillCooldown - now
+		if wait > 0 then
+			return false, string.format("Next refill in %dm %ds", wait // 60, wait % 60)
+		end
+		profile.LastRefill = now
+		Economy.Credit(player, Config.BrokeRefillAmount)
+		return true, "The house spots you " .. Config.BrokeRefillAmount .. " chips. Good luck!"
+	end
+	return false, "Unknown bonus"
+end
+
+function Economy.Init()
+	Players.PlayerAdded:Connect(load)
+	for _, p in Players:GetPlayers() do
+		task.spawn(load, p)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		save(player)
+		profiles[player] = nil
+	end)
+
+	game:BindToClose(function()
+		for _, p in Players:GetPlayers() do
+			task.spawn(save, p)
+		end
+		task.wait(3)
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutosaveInterval)
+			for _, p in Players:GetPlayers() do
+				task.spawn(save, p)
+			end
+		end
+	end)
+
+	Remotes.Functions.ClaimBonus.OnServerInvoke = function(player, kind)
+		if type(kind) ~= "string" then
+			return false, "Bad request"
+		end
+		return Economy.Claim(player, kind)
+	end
+end
+
+return Economy
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">HorseRacing</string><ProtectedString name="Source"><![CDATA[-- Electric horse racing. One shared race for the whole server, on a loop:
+-- Betting (place bets at the kiosks) -> Racing (horses run on the track) -> Results (payouts).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local RC = Config.Racing
+local MAX_BETS_PER_RACE = 6
+
+export type TrackRefs = {
+	Horses: { Model },
+	LaneStarts: { CFrame },
+	Length: number,
+	Board: SurfaceGui?,
+}
+
+type HorseInfo = { Name: string, Color: Color3, Odds: number, Chance: number }
+type RaceBet = { Horse: number, Amount: number }
+
+local HorseRacing = {}
+
+local rng = Random.new()
+local state = {
+	Phase = "Betting",
+	RaceId = 0,
+	EndsAt = 0,
+	Horses = {} :: { HorseInfo },
+	Order = nil :: { number }?,
+}
+local bets: { [Player]: { RaceBet } } = {}
+local refs: TrackRefs
+
+local function publicState(player: Player?)
+	local mine = {}
+	if player and bets[player] then
+		for _, b in bets[player] do
+			table.insert(mine, { Horse = b.Horse, Amount = b.Amount })
+		end
+	end
+	return {
+		Phase = state.Phase,
+		RaceId = state.RaceId,
+		TimeLeft = math.max(0, math.ceil(state.EndsAt - os.clock())),
+		Horses = state.Horses,
+		Order = state.Order,
+		MyBets = mine,
+	}
+end
+
+local function broadcast()
+	for _, p in Players:GetPlayers() do
+		Remotes.Events.RaceState:FireClient(p, publicState(p))
+	end
+end
+
+local function updateBoard()
+	local board = refs.Board
+	if not board then
+		return
+	end
+	local title = board:FindFirstChild("Title") :: TextLabel?
+	if title then
+		local t = math.max(0, math.ceil(state.EndsAt - os.clock()))
+		if state.Phase == "Betting" then
+			title.Text = string.format("RACE %d - BETTING CLOSES IN %ds", state.RaceId, t)
+		elseif state.Phase == "Racing" then
+			title.Text = string.format("RACE %d - AND THEY'RE OFF!", state.RaceId)
+		else
+			local winner = state.Order and state.Horses[state.Order[1]]
+			title.Text = string.format("RACE %d - WINNER: %s", state.RaceId, if winner then winner.Name:upper() else "?")
+		end
+	end
+	for i, horse in state.Horses do
+		local line = board:FindFirstChild("Line" .. i) :: TextLabel?
+		if line then
+			local place = ""
+			if state.Order then
+				local pos = table.find(state.Order, i)
+				place = if pos then "  #" .. pos else ""
+			end
+			line.Text = string.format("%d. %s   x%.1f%s", i, horse.Name, horse.Odds, place)
+			line.TextColor3 = horse.Color
+		end
+	end
+end
+
+local function placeHorses(progress: { number }, time: number)
+	for i, model in refs.Horses do
+		local p = progress[i] or 0
+		-- A little gallop bob while moving
+		local bob = if p > 0 and p < 1 then math.abs(math.sin(time * 14 + i)) * 0.35 else 0
+		model:PivotTo(refs.LaneStarts[i] * CFrame.new(0, bob, -p * refs.Length))
+	end
+end
+
+-- New race: random strengths, odds from those strengths minus the house cut.
+local function setupRace()
+	state.RaceId += 1
+	state.Order = nil
+	table.clear(bets)
+
+	local strengths = {}
+	local sum = 0
+	for i = 1, #RC.Horses do
+		strengths[i] = rng:NextNumber(1, 6)
+		sum += strengths[i]
+	end
+	state.Horses = {}
+	for i, h in RC.Horses do
+		local chance = strengths[i] / sum
+		local odds = math.max(1.2, math.floor((1 - RC.HouseCut) / chance * 10) / 10)
+		state.Horses[i] = { Name = h.Name, Color = h.Color, Odds = odds, Chance = chance }
+	end
+
+	local zeros = table.create(#RC.Horses, 0)
+	placeHorses(zeros, 0)
+end
+
+-- Finishing order: weighted draw without replacement using each horse's chance.
+local function drawOrder(): { number }
+	local remaining = {}
+	for i = 1, #state.Horses do
+		table.insert(remaining, i)
+	end
+	local order = {}
+	while #remaining > 0 do
+		local total = 0
+		for _, i in remaining do
+			total += state.Horses[i].Chance
+		end
+		local roll = rng:NextNumber() * total
+		local pick = #remaining
+		for k, i in remaining do
+			roll -= state.Horses[i].Chance
+			if roll <= 0 then
+				pick = k
+				break
+			end
+		end
+		table.insert(order, table.remove(remaining, pick) :: number)
+	end
+	return order
+end
+
+local function runRace()
+	local order = drawOrder()
+
+	-- Each horse gets a finish time that respects the order, plus its own
+	-- surges and fades so the lead changes during the race.
+	local finishTime = {}
+	local t = RC.RaceTime
+	for _, horse in order do
+		finishTime[horse] = t
+		t += rng:NextNumber(0.25, 1.1)
+	end
+	local wobble = {}
+	for i = 1, #state.Horses do
+		wobble[i] = { Amp = rng:NextNumber(0.03, 0.08), Freq = rng:NextNumber(1, 2.5), Phase = rng:NextNumber(0, math.pi * 2) }
+	end
+
+	local start = os.clock()
+	local lastSend = 0
+	local done = false
+	local progress = table.create(#state.Horses, 0)
+	local conn
+	conn = RunService.Heartbeat:Connect(function()
+		local elapsed = os.clock() - start
+		local allIn = true
+		for i = 1, #state.Horses do
+			local u = math.clamp(elapsed / finishTime[i], 0, 1)
+			local w = wobble[i]
+			-- The wobble is zero at the start and at the finish, so the order is guaranteed.
+			local p = u + w.Amp * math.sin(math.pi * u) * math.sin(u * math.pi * 2 * w.Freq + w.Phase)
+			progress[i] = math.clamp(p, 0, 1)
+			if u < 1 then
+				allIn = false
+			end
+		end
+		placeHorses(progress, elapsed)
+		if elapsed - lastSend > 0.15 then
+			lastSend = elapsed
+			Remotes.Events.RaceProgress:FireAllClients(progress)
+		end
+		if allIn then
+			conn:Disconnect()
+			Remotes.Events.RaceProgress:FireAllClients(progress)
+			done = true
+		end
+	end)
+	while not done do
+		task.wait(0.1)
+	end
+	return order
+end
+
+local function payOut(order: { number })
+	local winner = order[1]
+	local horse = state.Horses[winner]
+	for player, list in bets do
+		if player.Parent == Players then
+			local staked, won = 0, 0
+			for _, b in list do
+				staked += b.Amount
+				if b.Horse == winner then
+					won += math.floor(b.Amount * horse.Odds)
+				end
+			end
+			if won > 0 then
+				Economy.Credit(player, won)
+				Economy.RecordWin(player, won, staked)
+				Remotes.Toast(player, string.format("%s wins! You collect %s chips.", horse.Name, Util.FormatChips(won)), "win")
+			else
+				Remotes.Toast(player, horse.Name .. " wins. Better luck next race!", "info")
+			end
+		end
+	end
+end
+
+local function loop()
+	while true do
+		-- Betting
+		setupRace()
+		state.Phase = "Betting"
+		state.EndsAt = os.clock() + RC.BettingTime
+		while os.clock() < state.EndsAt do
+			updateBoard()
+			broadcast()
+			task.wait(1)
+		end
+
+		-- Racing
+		state.Phase = "Racing"
+		state.EndsAt = os.clock() + RC.RaceTime
+		updateBoard()
+		broadcast()
+		local order = runRace()
+
+		-- Results
+		state.Order = order
+		state.Phase = "Results"
+		state.EndsAt = os.clock() + RC.ResultsTime
+		payOut(order)
+		updateBoard()
+		broadcast()
+		task.wait(RC.ResultsTime)
+	end
+end
+
+function HorseRacing.PublicState(player: Player)
+	return publicState(player)
+end
+
+function HorseRacing.Init(trackRefs: TrackRefs)
+	refs = trackRefs
+
+	Remotes.Functions.RaceBet.OnServerInvoke = function(player: Player, horse: any, amount: any)
+		if state.Phase ~= "Betting" then
+			return { ok = false, message = "Betting is closed. Wait for the next race." }
+		end
+		local h = Economy.CleanBet(horse, 1, #state.Horses)
+		if not h then
+			return { ok = false, message = "Pick a horse" }
+		end
+		local bet = Economy.CleanBet(amount, RC.MinBet, RC.MaxBet)
+		if not bet then
+			return { ok = false, message = "Bet must be between " .. RC.MinBet .. " and " .. Util.FormatChips(RC.MaxBet) }
+		end
+		local list = bets[player] or {}
+		if #list >= MAX_BETS_PER_RACE then
+			return { ok = false, message = "Max " .. MAX_BETS_PER_RACE .. " bets per race" }
+		end
+		if not Economy.TryDebit(player, bet) then
+			return { ok = false, message = "Not enough chips" }
+		end
+		table.insert(list, { Horse = h, Amount = bet })
+		bets[player] = list
+		return { ok = true, state = publicState(player), balance = Economy.Get(player) }
+	end
+
+	Players.PlayerRemoving:Connect(function(p)
+		bets[p] = nil
+	end)
+
+	task.spawn(loop)
+end
+
+return HorseRacing
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Leaderboards</string><ProtectedString name="Source"><![CDATA[-- Global leaderboards: Most Chips and Biggest Win, kept in OrderedDataStores
+-- so they cover every server. Shown on two boards in the lobby and in the
+-- client's leaderboard window.
+--
+-- Players currently in this server are merged in live, so your score shows up
+-- straight away. Without DataStore access (e.g. Studio with API access off)
+-- the boards just show this server's players.
+local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Remotes = require(script.Parent.Remotes)
+
+local LC = Config.Leaderboards
+
+export type Entry = { UserId: number, Name: string, Value: number }
+export type Boards = { Chips: SurfaceGui?, BiggestWin: SurfaceGui? }
+
+local Leaderboards = {}
+
+-- Which player attribute each board reads for live values
+local BOARDS = {
+	{ Key = "Chips", Attribute = "Chips", StoreName = LC.ChipsStore },
+	{ Key = "BiggestWin", Attribute = "BiggestWin", StoreName = LC.BiggestWinStore },
+}
+
+local stores: { [string]: OrderedDataStore } = {}
+local globalTop: { [string]: { Entry } } = { Chips = {}, BiggestWin = {} }
+local current: { [string]: { Entry } } = { Chips = {}, BiggestWin = {} }
+local names: { [number]: string } = {}
+local boardGuis: Boards = {}
+
+for _, b in BOARDS do
+	local ok, result = pcall(function()
+		return DataStoreService:GetOrderedDataStore(b.StoreName)
+	end)
+	if ok then
+		stores[b.Key] = result
+	end
+end
+
+local function nameFor(userId: number): string
+	if names[userId] then
+		return names[userId]
+	end
+	local p = Players:GetPlayerByUserId(userId)
+	if p then
+		names[userId] = p.DisplayName
+		return p.DisplayName
+	end
+	local ok, name = pcall(function()
+		return Players:GetNameFromUserIdAsync(userId)
+	end)
+	names[userId] = if ok then name else "Player " .. userId
+	return names[userId]
+end
+
+-- Save a player's numbers. Economy calls this every time it saves them.
+function Leaderboards.Submit(player: Player, chips: number, biggestWin: number)
+	local values = { Chips = chips, BiggestWin = biggestWin }
+	for key, store in stores do
+		local value = math.max(0, math.floor(values[key] or 0))
+		local ok, err = pcall(function()
+			store:SetAsync(tostring(player.UserId), value)
+		end)
+		if not ok then
+			warn("[Sapphire] Leaderboard save failed:", err)
+		end
+	end
+end
+
+local function fetchGlobal(key: string)
+	local store = stores[key]
+	if not store then
+		return
+	end
+	local ok, pages = pcall(function()
+		return store:GetSortedAsync(false, LC.Size)
+	end)
+	if not ok then
+		warn("[Sapphire] Leaderboard read failed:", pages)
+		return
+	end
+	local list = {}
+	for _, item in pages:GetCurrentPage() do
+		local userId = tonumber(item.key)
+		if userId then
+			table.insert(list, { UserId = userId, Name = nameFor(userId), Value = item.value })
+		end
+	end
+	globalTop[key] = list
+end
+
+-- Global top list + live values of players in this server, best first.
+local function merged(key: string, attribute: string): { Entry }
+	local byUser: { [number]: Entry } = {}
+	for _, e in globalTop[key] do
+		byUser[e.UserId] = { UserId = e.UserId, Name = e.Name, Value = e.Value }
+	end
+	for _, p in Players:GetPlayers() do
+		local live = p:GetAttribute(attribute)
+		if type(live) == "number" then
+			local e = byUser[p.UserId]
+			if key == "Chips" or not e then
+				-- Chips go up and down, so the live number is the true one.
+				byUser[p.UserId] = { UserId = p.UserId, Name = p.DisplayName, Value = live }
+			elseif live > e.Value then
+				e.Value = live
+			end
+		end
+	end
+	local list = {}
+	for _, e in byUser do
+		table.insert(list, e)
+	end
+	table.sort(list, function(a, b)
+		return a.Value > b.Value
+	end)
+	while #list > LC.Size do
+		table.remove(list)
+	end
+	return list
+end
+
+local function drawBoard(gui: SurfaceGui?, list: { Entry })
+	if not gui then
+		return
+	end
+	for i = 1, LC.Size do
+		local row = gui:FindFirstChild("Row" .. i) :: TextLabel?
+		if row then
+			local e = list[i]
+			row.Text = if e then string.format("%d.  %s  —  %s", i, e.Name, Util.FormatChips(e.Value)) else string.format("%d.  —", i)
+			row.TextColor3 = if i == 1
+				then Color3.fromRGB(255, 215, 80)
+				elseif i == 2 then Color3.fromRGB(215, 220, 235)
+				elseif i == 3 then Color3.fromRGB(230, 150, 90)
+				else Color3.fromRGB(230, 235, 255)
+		end
+	end
+end
+
+local function rebuild()
+	for _, b in BOARDS do
+		current[b.Key] = merged(b.Key, b.Attribute)
+	end
+	drawBoard(boardGuis.Chips, current.Chips)
+	drawBoard(boardGuis.BiggestWin, current.BiggestWin)
+end
+
+function Leaderboards.Get()
+	return current
+end
+
+function Leaderboards.Init(boards: Boards)
+	boardGuis = boards
+
+	task.spawn(function()
+		while true do
+			for _, b in BOARDS do
+				fetchGlobal(b.Key)
+			end
+			rebuild()
+			-- Live values change often; redraw from them more often than we hit the DataStore.
+			for _ = 1, math.max(1, LC.RefreshInterval // 10) do
+				task.wait(10)
+				rebuild()
+			end
+		end
+	end)
+end
+
+return Leaderboards
+]]></ProtectedString></Properties></Item>
+<Item class="Script" referent="RBX10"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino server entry point.
+local Remotes = require(script.Parent.Remotes) -- creates ReplicatedStorage.Remotes first
+local MapBuilder = require(script.Parent.MapBuilder)
+local Economy = require(script.Parent.Economy)
+local Slots = require(script.Parent.Slots)
+local Blackjack = require(script.Parent.Blackjack)
+local Roulette = require(script.Parent.Roulette)
+local HorseRacing = require(script.Parent.HorseRacing)
+local Leaderboards = require(script.Parent.Leaderboards)
+local Shop = require(script.Parent.Shop)
+local VIPLounge = require(script.Parent.VIPLounge)
+
+local map = MapBuilder.Build()
+
+Economy.Init()
+Slots.Init()
+Blackjack.Init()
+Roulette.Init()
+HorseRacing.Init(map.Track)
+Leaderboards.Init(map.Leaderboards)
+Shop.Init()
+VIPLounge.Init(map.Lounge)
+
+-- One remote for "give me the current state of X"
+Remotes.Functions.GetState.OnServerInvoke = function(player: Player, what: any)
+	if what == "Race" then
+		return HorseRacing.PublicState(player)
+	elseif what == "Leaderboards" then
+		return Leaderboards.Get()
+	end
+	return nil
+end
+
+print("[Sapphire Casino] Doors are open.")
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- Builds the whole casino out of parts when the server starts:
+-- a Vegas-style plaza and facade, the lobby, the slots floor,
+-- the table games pit and the Electric Derby horse track.
+--
+-- Layout (top view, entrance at +Z, players walk in facing -Z):
+--   x < -40       Slots
+--   -40..40       Lobby (front) and Table Games (back)
+--   x > 40        Electric Derby
+local Lighting = game:GetService("Lighting")
+local PhysicsService = game:GetService("PhysicsService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local C = Config.Colors
+local MapBuilder = {}
+
+local HEIGHT = 36 -- ceiling height
+local root: Folder
+
+-- Helpers ----------------------------------------------------------------
+
+local function box(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, parent: Instance?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent or root
+	return p
+end
+
+-- A cylinder standing upright: `height` along world Y.
+local function cylinder(name: string, height: number, diameter: number, cf: CFrame, color: Color3, material: Enum.Material?, parent: Instance?): Part
+	local p = box(name, Vector3.new(height, diameter, diameter), cf * CFrame.Angles(0, 0, math.pi / 2), color, material, parent)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+local function ball(name: string, diameter: number, cf: CFrame, color: Color3, material: Enum.Material?, parent: Instance?): Part
+	local p = box(name, Vector3.one * diameter, cf, color, material, parent)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+local function model(name: string, parent: Instance?): Model
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = parent or root
+	return m
+end
+
+local function folder(name: string): Folder
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = root
+	return f
+end
+
+-- Glowing text on one face of a part.
+local function sign(part: BasePart, face: Enum.NormalId, text: string, color: Color3, font: Enum.Font?, background: Color3?): TextLabel
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = if background then 0 else 1
+	label.BackgroundColor3 = background or Color3.new()
+	label.Text = text
+	label.TextScaled = true
+	label.Font = font or Enum.Font.FredokaOne
+	label.TextColor3 = color
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Color = Color3.new(0, 0, 0)
+	stroke.Parent = label
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0.04, 0)
+	pad.PaddingRight = UDim.new(0.04, 0)
+	pad.Parent = label
+	label.Parent = gui
+	gui.Parent = part
+	return label
+end
+
+local function prompt(parent: BasePart, gameName: string, action: string, object: string)
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = action
+	pp.ObjectText = object
+	pp.MaxActivationDistance = 10
+	pp.RequiresLineOfSight = false
+	pp.HoldDuration = 0
+	pp:SetAttribute("Game", gameName)
+	pp.Parent = parent
+end
+
+local function light(parent: BasePart, color: Color3, range: number, brightness: number)
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = brightness
+	l.Shadows = false
+	l.Parent = parent
+end
+
+-- A neon-framed hanging sign facing `facing`.
+local function bigSign(text: string, pos: Vector3, facing: Vector3, size: Vector2, textColor: Color3, frameColor: Color3)
+	local cf = CFrame.lookAt(pos, pos + facing)
+	box("SignFrame", Vector3.new(size.X + 1, size.Y + 1, 0.4), cf * CFrame.new(0, 0, 0.4), frameColor, Enum.Material.Neon)
+	local face = box("Sign", Vector3.new(size.X, size.Y, 0.6), cf, C.SapphireDark)
+	sign(face, Enum.NormalId.Front, text, textColor)
+	return face
+end
+
+-- A simple blocky casino worker standing at `cf` (facing its LookVector).
+local function staff(cf: CFrame, vest: Color3, parent: Instance)
+	local m = model("Dealer", parent)
+	box("Legs", Vector3.new(1.6, 2.4, 1), cf * CFrame.new(0, 1.2, 0), C.Black, nil, m)
+	box("Torso", Vector3.new(2, 2.2, 1), cf * CFrame.new(0, 3.5, 0), C.White, nil, m)
+	box("Vest", Vector3.new(2.05, 1.8, 1.05), cf * CFrame.new(0, 3.4, 0), vest, nil, m)
+	box("Head", Vector3.new(1.2, 1.2, 1.2), cf * CFrame.new(0, 5.2, 0), Color3.fromRGB(234, 184, 146), nil, m)
+	box("Bowtie", Vector3.new(0.8, 0.3, 0.1), cf * CFrame.new(0, 4.45, -0.55), C.Red, nil, m)
+end
+
+-- World setup -------------------------------------------------------------
+
+local function setupLighting()
+	Lighting.ClockTime = 20.5 -- Vegas is best at night
+	Lighting.Brightness = 1.5
+	Lighting.Ambient = Color3.fromRGB(45, 45, 70)
+	Lighting.OutdoorAmbient = Color3.fromRGB(70, 70, 110)
+	Lighting.EnvironmentDiffuseScale = 0.4
+	Lighting.EnvironmentSpecularScale = 0.6
+
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect") or Instance.new("BloomEffect")
+	bloom.Intensity = 0.9
+	bloom.Size = 28
+	bloom.Threshold = 1.6
+	bloom.Parent = Lighting
+
+	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect") or Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.15
+	cc.Contrast = 0.08
+	cc.Parent = Lighting
+end
+
+local function clearDefaults()
+	local baseplate = workspace:FindFirstChild("Baseplate")
+	if baseplate then
+		baseplate:Destroy()
+	end
+	for _, inst in workspace:GetChildren() do
+		if inst:IsA("SpawnLocation") then
+			inst:Destroy()
+		end
+	end
+end
+
+-- Building shell ------------------------------------------------------------
+
+local function buildShell()
+	local f = folder("Building")
+	local W, D = 240, 160 -- inside: x -120..120, z -80..80
+
+	-- Floors (top surface at y = 0)
+	box("Floor", Vector3.new(W + 4, 1, D + 4), CFrame.new(0, -0.5, 0), Color3.fromRGB(30, 30, 40), Enum.Material.Marble, f)
+	box("SlotsCarpet", Vector3.new(80, 0.2, 135), CFrame.new(-80, 0.1, -12.5), Color3.fromRGB(70, 20, 90), Enum.Material.Fabric, f)
+	box("TablesCarpet", Vector3.new(80, 0.2, 95), CFrame.new(0, 0.1, -32.5), Color3.fromRGB(110, 20, 35), Enum.Material.Fabric, f)
+	box("DerbyFloor", Vector3.new(80, 0.2, 135), CFrame.new(80, 0.1, -12.5), Color3.fromRGB(12, 35, 80), Enum.Material.Fabric, f)
+	box("LobbyInlay", Vector3.new(40, 0.15, 40), CFrame.new(0, 0.075, 42), C.Sapphire, Enum.Material.Glass, f)
+
+	-- Walls
+	local wallColor = Color3.fromRGB(22, 26, 48)
+	-- Back wall, with a doorway in the middle that leads to the VIP Lounge
+	local vipDoor = 6 -- half-width
+	local backW = (W / 2 + 2) - vipDoor
+	box("BackWallL", Vector3.new(backW, HEIGHT, 2), CFrame.new(-(vipDoor + backW / 2), HEIGHT / 2, -81), wallColor, nil, f)
+	box("BackWallR", Vector3.new(backW, HEIGHT, 2), CFrame.new(vipDoor + backW / 2, HEIGHT / 2, -81), wallColor, nil, f)
+	box("BackLintel", Vector3.new(vipDoor * 2, HEIGHT - 12, 2), CFrame.new(0, 12 + (HEIGHT - 12) / 2, -81), wallColor, nil, f)
+	box("LeftWall", Vector3.new(2, HEIGHT, D + 4), CFrame.new(-121, HEIGHT / 2, 0), wallColor, nil, f)
+	box("RightWall", Vector3.new(2, HEIGHT, D + 4), CFrame.new(121, HEIGHT / 2, 0), wallColor, nil, f)
+	local door = 14 -- half-width of the entrance
+	local sideW = (W / 2 + 2) - door
+	box("FrontWallL", Vector3.new(sideW, HEIGHT, 2), CFrame.new(-(door + sideW / 2), HEIGHT / 2, 81), wallColor, nil, f)
+	box("FrontWallR", Vector3.new(sideW, HEIGHT, 2), CFrame.new(door + sideW / 2, HEIGHT / 2, 81), wallColor, nil, f)
+	box("Lintel", Vector3.new(door * 2, HEIGHT - 16, 2), CFrame.new(0, 16 + (HEIGHT - 16) / 2, 81), wallColor, nil, f)
+	box("Ceiling", Vector3.new(W + 4, 1, D + 4), CFrame.new(0, HEIGHT + 0.5, 0), Color3.fromRGB(10, 12, 25), nil, f)
+
+	-- Neon trim around the room, top and bottom
+	for _, y in { 0.6, HEIGHT - 1.5 } do
+		-- (split around the VIP doorway)
+		box("Trim", Vector3.new(W / 2 - 7, 0.5, 0.3), CFrame.new(-(W / 4 + 3.5), y, -79.9), C.SapphireLight, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(W / 2 - 7, 0.5, 0.3), CFrame.new(W / 4 + 3.5, y, -79.9), C.SapphireLight, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(0.3, 0.5, D), CFrame.new(-119.9, y, 0), C.SapphireLight, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(0.3, 0.5, D), CFrame.new(119.9, y, 0), C.SapphireLight, Enum.Material.Neon, f)
+	end
+
+	-- Gold columns by the door
+	for _, x in { -door - 1, door + 1 } do
+		box("DoorColumn", Vector3.new(2, 16, 3), CFrame.new(x, 8, 81), C.Gold, Enum.Material.Metal, f)
+	end
+
+	-- Ceiling light panels
+	for x = -90, 90, 45 do
+		for z = -60, 60, 40 do
+			local panel = box("CeilingLight", Vector3.new(10, 0.3, 10), CFrame.new(x, HEIGHT - 0.2, z), Color3.fromRGB(200, 215, 255), Enum.Material.Neon, f)
+			light(panel, Color3.fromRGB(190, 205, 255), 45, 1.2)
+		end
+	end
+end
+
+-- Outside: plaza, facade sign, pylon sign and palm trees ----------------------
+
+local function palm(pos: Vector3, parent: Instance)
+	local m = model("Palm", parent)
+	local trunkH = 22
+	for i = 0, 5 do
+		local seg = trunkH / 6
+		cylinder("Trunk", seg + 0.2, 1.6 - i * 0.12, CFrame.new(pos + Vector3.new(i * 0.25, seg * i + seg / 2, 0)), Color3.fromRGB(120, 85, 50), Enum.Material.Wood, m)
+	end
+	local top = pos + Vector3.new(1.5, trunkH, 0)
+	for i = 0, 6 do
+		local angle = i / 7 * math.pi * 2
+		local cf = CFrame.new(top) * CFrame.Angles(0, angle, 0) * CFrame.Angles(math.rad(20), 0, 0) * CFrame.new(0, 0, -4)
+		box("Frond", Vector3.new(2.2, 0.3, 9), cf, Color3.fromRGB(40, 140, 60), Enum.Material.Grass, m)
+	end
+end
+
+local function buildOutside()
+	local f = folder("Outside")
+	box("Plaza", Vector3.new(260, 1, 90), CFrame.new(0, -0.5, 127), Color3.fromRGB(70, 70, 80), Enum.Material.Concrete, f)
+	box("Street", Vector3.new(900, 1, 900), CFrame.new(0, -1.6, 0), Color3.fromRGB(25, 25, 30), Enum.Material.Asphalt, f)
+	box("RedCarpet", Vector3.new(16, 0.2, 40), CFrame.new(0, 0.1, 102), C.Red, Enum.Material.Fabric, f)
+
+	-- Facade sign above the door, plus a border of "marquee bulbs"
+	local signPos = Vector3.new(0, HEIGHT - 8, 82.9)
+	bigSign("SAPPHIRE CASINO", signPos, Vector3.zAxis, Vector2.new(70, 12), C.SapphireLight, C.Gold)
+	for x = -36, 36, 4 do
+		for _, y in { HEIGHT - 1.4, HEIGHT - 14.6 } do
+			ball("Bulb", 1, CFrame.new(x, y, 83.4), Color3.fromRGB(255, 230, 150), Enum.Material.Neon, f)
+		end
+	end
+	-- Inside, above the door
+	bigSign("WELCOME TO SAPPHIRE", Vector3.new(0, 26, 79.4), -Vector3.zAxis, Vector2.new(40, 6), C.Gold, C.SapphireLight)
+
+	-- Tall roadside pylon
+	local pylonPos = Vector3.new(-50, 0, 140)
+	box("PylonPole", Vector3.new(3, 30, 3), CFrame.new(pylonPos + Vector3.new(0, 15, 0)), Color3.fromRGB(150, 150, 160), Enum.Material.Metal, f)
+	local pylon = box("Pylon", Vector3.new(14, 26, 3), CFrame.new(pylonPos + Vector3.new(0, 43, 0)), C.SapphireDark, nil, f)
+	sign(pylon, Enum.NormalId.Front, "SAPPHIRE\n\nCASINO", C.SapphireLight)
+	sign(pylon, Enum.NormalId.Back, "SAPPHIRE\n\nCASINO", C.SapphireLight)
+	box("PylonFrame", Vector3.new(15, 27, 2.6), CFrame.new(pylonPos + Vector3.new(0, 43, 0)), C.Gold, Enum.Material.Neon, f)
+	local gem = box("PylonGem", Vector3.new(7, 7, 7), CFrame.new(pylonPos + Vector3.new(0, 62, 0)), C.SapphireLight, Enum.Material.Neon, f)
+	gem:AddTag("Spinner")
+	light(gem, C.SapphireLight, 40, 3)
+
+	for _, x in { -30, 30, -70, 70, -110, 110 } do
+		palm(Vector3.new(x, 0, 95), f)
+	end
+
+	-- Spawn on the red carpet, facing the doors
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "Spawn"
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(12, 0.4, 8)
+	spawn.CFrame = CFrame.lookAt(Vector3.new(0, 0.2, 115), Vector3.new(0, 0.2, 0))
+	spawn.Color = C.Gold
+	spawn.Material = Enum.Material.Neon
+	spawn.Duration = 0
+	spawn.Neutral = true
+	spawn.Parent = f
+end
+
+-- Lobby: sapphire statue, chandeliers, cashier --------------------------------
+
+local function buildLobby()
+	local f = folder("Lobby")
+
+	cylinder("Pedestal", 6, 10, CFrame.new(0, 3, 42), C.Gold, Enum.Material.Metal, f)
+	cylinder("Pool", 1, 18, CFrame.new(0, 0.5, 42), Color3.fromRGB(40, 120, 220), Enum.Material.Glass, f).Transparency = 0.3
+	local gem = box("Gem", Vector3.new(6, 6, 6), CFrame.new(0, 12, 42), C.SapphireLight, Enum.Material.Neon, f)
+	gem:AddTag("Spinner")
+	light(gem, C.SapphireLight, 35, 4)
+
+	-- Chandeliers
+	for _, pos in { Vector3.new(-25, HEIGHT - 6, 45), Vector3.new(25, HEIGHT - 6, 45) } do
+		local m = model("Chandelier", f)
+		box("Chain", Vector3.new(0.3, 5, 0.3), CFrame.new(pos + Vector3.new(0, 3.5, 0)), C.Gold, Enum.Material.Metal, m)
+		for ring = 1, 2 do
+			local r = ring * 2.5
+			for i = 0, 9 do
+				local a = i / 10 * math.pi * 2
+				ball("Crystal", 0.9, CFrame.new(pos + Vector3.new(math.cos(a) * r, -ring * 1.2, math.sin(a) * r)), Color3.fromRGB(220, 235, 255), Enum.Material.Neon, m)
+			end
+		end
+		local center = ball("Core", 2, CFrame.new(pos), Color3.fromRGB(255, 240, 200), Enum.Material.Neon, m)
+		light(center, Color3.fromRGB(255, 235, 200), 40, 2)
+	end
+
+	-- Cashier cage: free chips (daily bonus / refill)
+	local cage = model("Cashier", f)
+	local cf = CFrame.lookAt(Vector3.new(30, 0, 62), Vector3.new(0, 0, 62))
+	local counter = box("Counter", Vector3.new(12, 4, 3), cf * CFrame.new(0, 2, 0), Color3.fromRGB(60, 35, 20), Enum.Material.Wood, cage)
+	box("CounterTop", Vector3.new(12.4, 0.3, 3.4), cf * CFrame.new(0, 4.15, 0), C.Gold, Enum.Material.Metal, cage)
+	for x = -6, 6, 1.5 do
+		box("Bar", Vector3.new(0.15, 5, 0.15), cf * CFrame.new(x, 6.8, 0.8), C.Gold, Enum.Material.Metal, cage)
+	end
+	local header = box("Header", Vector3.new(13, 2.5, 1), cf * CFrame.new(0, 10.5, 0.8), C.SapphireDark, nil, cage)
+	sign(header, Enum.NormalId.Front, "CASHIER · FREE CHIPS", C.Gold)
+	staff(cf * CFrame.new(0, 0, 3), C.Sapphire, cage)
+	prompt(counter, "Cashier", "Get Free Chips", "Cashier")
+
+	-- Sapphire Boutique (the chip shop), opposite the cashier
+	local shop = model("Boutique", f)
+	local scf = CFrame.lookAt(Vector3.new(-30, 0, 62), Vector3.new(0, 0, 62))
+	local shopCounter = box("Counter", Vector3.new(12, 4, 3), scf * CFrame.new(0, 2, 0), Color3.fromRGB(235, 235, 245), Enum.Material.Marble, shop)
+	box("CounterTop", Vector3.new(12.4, 0.3, 3.4), scf * CFrame.new(0, 4.15, 0), C.Sapphire, Enum.Material.Neon, shop)
+	box("BackWall", Vector3.new(14, 12, 0.6), scf * CFrame.new(0, 6, 4.5), C.SapphireDark, nil, shop)
+	local shopHeader = box("Header", Vector3.new(13, 2.5, 1), scf * CFrame.new(0, 10.5, 0.8), C.SapphireDark, nil, shop)
+	sign(shopHeader, Enum.NormalId.Front, "🛍 SAPPHIRE BOUTIQUE", C.SapphireLight)
+	-- Display shelves with glowing "items"
+	for i, x in { -4.5, 0, 4.5 } do
+		local colors = { Color3.fromRGB(255, 90, 200), C.Gold, C.SapphireLight }
+		box("Shelf", Vector3.new(3.5, 0.3, 1.2), scf * CFrame.new(x, 6.5, 3.8), C.Gold, Enum.Material.Metal, shop)
+		local gem = box("Display", Vector3.new(1.2, 1.2, 1.2), scf * CFrame.new(x, 7.5, 3.8), colors[i], Enum.Material.Neon, shop)
+		gem:AddTag("Spinner")
+	end
+	-- Mannequin showing off a title
+	local mannequin = box("Mannequin", Vector3.new(2, 5, 1), scf * CFrame.new(8, 2.5, -1), Color3.fromRGB(220, 220, 230), Enum.Material.SmoothPlastic, shop)
+	local tag = Instance.new("BillboardGui")
+	tag.Size = UDim2.new(6, 0, 1, 0)
+	tag.StudsOffset = Vector3.new(0, 3.6, 0)
+	tag.LightInfluence = 0
+	tag.MaxDistance = 60
+	local tagLabel = Instance.new("TextLabel")
+	tagLabel.Size = UDim2.fromScale(1, 1)
+	tagLabel.BackgroundTransparency = 1
+	tagLabel.Text = "💰 High Roller"
+	tagLabel.TextColor3 = C.Gold
+	tagLabel.TextScaled = true
+	tagLabel.Font = Enum.Font.FredokaOne
+	tagLabel.Parent = tag
+	tag.Parent = mannequin
+	local sparkle = Instance.new("Sparkles")
+	sparkle.SparkleColor = C.Gold
+	sparkle.Parent = mannequin
+	staff(scf * CFrame.new(0, 0, 3), Color3.fromRGB(130, 50, 200), shop)
+	prompt(shopCounter, "Shop", "Browse the Boutique", "Sapphire Boutique")
+
+	-- Zone signs
+	bigSign("🎰 SLOTS", Vector3.new(-80, 22, 56), Vector3.zAxis, Vector2.new(30, 7), C.Gold, Color3.fromRGB(200, 60, 255))
+	bigSign("♠ TABLE GAMES ♥", Vector3.new(0, 24, 14), Vector3.zAxis, Vector2.new(36, 7), C.White, C.Red)
+	bigSign("⚡ ELECTRIC DERBY", Vector3.new(80, 22, 56), Vector3.zAxis, Vector2.new(34, 7), Color3.fromRGB(255, 230, 80), C.SapphireLight)
+end
+
+-- Slots ---------------------------------------------------------------------
+
+local SLOT_TOPPERS = { C.SapphireLight, C.Gold, Color3.fromRGB(200, 60, 255), Color3.fromRGB(255, 60, 120) }
+
+local function slotMachine(cf: CFrame, index: number, parent: Instance, vip: boolean?)
+	local m = model(if vip then "VIPSlotMachine" else "SlotMachine", parent)
+	local topperColor = if vip then C.Gold else SLOT_TOPPERS[(index % #SLOT_TOPPERS) + 1]
+
+	local cabinet = box("Cabinet", Vector3.new(4, 6, 3), cf * CFrame.new(0, 3.2, 0), Color3.fromRGB(30, 32, 50), Enum.Material.Metal, m)
+	box("Trim", Vector3.new(4.2, 0.3, 3.2), cf * CFrame.new(0, 5.2, 0), C.Gold, Enum.Material.Metal, m)
+	local topper = box("Topper", Vector3.new(4.2, 1.4, 3.2), cf * CFrame.new(0, 6.9, 0), topperColor, Enum.Material.Neon, m)
+	sign(topper, Enum.NormalId.Front, if vip then "💎 DIAMOND VIP" else "SAPPHIRE 7s", if vip then C.Black else C.White)
+	box("ButtonPanel", Vector3.new(3.6, 0.3, 1.1), cf * CFrame.new(0, 2.8, -1.9), C.Gold, Enum.Material.Metal, m)
+	box("SpinButton", Vector3.new(0.6, 0.2, 0.6), cf * CFrame.new(1.1, 3.0, -2.0), C.Red, Enum.Material.Neon, m)
+
+	local screen = box("Screen", Vector3.new(3.2, 2, 0.2), cf * CFrame.new(0, 4.1, -1.55), Color3.new(0, 0, 0), Enum.Material.Glass, m)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.LightInfluence = 0
+	gui.Brightness = 1.5
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	for i = 1, 3 do
+		local reel = Instance.new("TextLabel")
+		reel.Name = "Reel" .. i
+		reel.Size = UDim2.new(1 / 3, -6, 1, -8)
+		reel.Position = UDim2.new((i - 1) / 3, 3, 0, 4)
+		reel.BackgroundColor3 = C.White
+		reel.Text = "7"
+		reel.TextScaled = true
+		reel.Font = Enum.Font.FredokaOne
+		reel.TextColor3 = C.Red
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.15, 0)
+		corner.Parent = reel
+		reel.Parent = gui
+	end
+	gui.Parent = screen
+
+	-- Stool
+	cylinder("StoolSeat", 0.5, 2.4, cf * CFrame.new(0, 2.3, -4.2), C.Red, Enum.Material.Fabric, m)
+	box("StoolLeg", Vector3.new(0.4, 2.1, 0.4), cf * CFrame.new(0, 1.05, -4.2), C.Gold, Enum.Material.Metal, m)
+
+	prompt(cabinet, "Slots", "Play Slots", if vip then "Diamond VIP Slots" else "Sapphire 7s")
+	m:AddTag("SlotMachine")
+	if vip then
+		m:SetAttribute("VIP", true)
+	end
+end
+
+local function buildSlots()
+	local f = folder("Slots")
+	-- Banks of machines; each pair faces into a shared aisle.
+	local banks = {
+		{ x = -114, dir = 1 },
+		{ x = -96, dir = -1 },
+		{ x = -90, dir = 1 },
+		{ x = -72, dir = -1 },
+		{ x = -66, dir = 1 },
+		{ x = -48, dir = -1 },
+	}
+	local index = 0
+	for b, bank in banks do
+		-- Back-to-back banks share a neon divider
+		if bank.dir == 1 and b > 1 then
+			box("BankDivider", Vector3.new(0.6, 9, 120), CFrame.new(bank.x - 3, 4.5, -12), C.SapphireLight, Enum.Material.Neon, f)
+		end
+		for z = -68, 44, 8 do
+			index += 1
+			local pos = Vector3.new(bank.x, 0.2, z)
+			slotMachine(CFrame.lookAt(pos, pos + Vector3.new(bank.dir, 0, 0)), index, f)
+		end
+	end
+
+	-- A progressive-style jackpot board on the back wall
+	local board = box("JackpotBoard", Vector3.new(50, 10, 1), CFrame.lookAt(Vector3.new(-80, 20, -78.5), Vector3.new(-80, 20, 0)), C.SapphireDark, nil, f)
+	sign(board, Enum.NormalId.Front, "💎💎💎 PAYS 300x 💎💎💎", C.Gold)
+end
+
+-- Table games ---------------------------------------------------------------
+
+local function blackjackTable(cf: CFrame, parent: Instance, vip: boolean?)
+	local m = model(if vip then "VIPBlackjackTable" else "BlackjackTable", parent)
+	box("Base", Vector3.new(6, 3, 3), cf * CFrame.new(0, 1.7, 0), Color3.fromRGB(40, 25, 15), Enum.Material.Wood, m)
+	cylinder("Rail", 0.7, 15, cf * CFrame.new(0, 3.4, 0), Color3.fromRGB(70, 35, 20), Enum.Material.Wood, m)
+	local felt = cylinder("Felt", 0.5, 14, cf * CFrame.new(0, 3.6, 0), if vip then Color3.fromRGB(15, 15, 20) else C.Felt, Enum.Material.Fabric, m)
+	local banner = box("FeltText", Vector3.new(8, 0.05, 2), cf * CFrame.new(0, 3.88, -1.5), C.Felt, Enum.Material.Fabric, m)
+	if vip then
+		banner.Color = felt.Color
+	end
+	sign(banner, Enum.NormalId.Top, if vip then "VIP HIGH LIMIT · PAYS 3 TO 2" else "BLACKJACK PAYS 3 TO 2", C.Gold)
+	box("ChipRack", Vector3.new(4, 0.5, 1.2), cf * CFrame.new(0, 4.1, 5), C.Black, nil, m)
+	for i = -1.5, 1.5, 0.5 do
+		cylinder("Chips", 0.4, 0.5, cf * CFrame.new(i, 4.5, 5), if i % 1 == 0 then C.Red else C.Sapphire, nil, m)
+	end
+	staff(cf * CFrame.new(0, 0, 8.2), C.Red, m)
+	for i = 0, 4 do
+		local a = math.rad(-60 + i * 30)
+		local pos = cf * CFrame.new(math.sin(a) * 8.6, 0, -math.cos(a) * 8.6)
+		cylinder("StoolSeat", 0.5, 2.4, pos * CFrame.new(0, 2.5, 0), C.Red, Enum.Material.Fabric, m)
+		box("StoolLeg", Vector3.new(0.4, 2.3, 0.4), pos * CFrame.new(0, 1.15, 0), C.Gold, Enum.Material.Metal, m)
+	end
+	prompt(felt, "Blackjack", "Play Blackjack", if vip then "VIP High Limit Blackjack" else "Blackjack Table")
+	m:AddTag("BlackjackTable")
+	if vip then
+		m:SetAttribute("VIP", true)
+		local rail = m:FindFirstChild("Rail") :: BasePart?
+		if rail then
+			rail.Color = C.Gold
+			rail.Material = Enum.Material.Metal
+		end
+	end
+end
+
+local function rouletteTable(cf: CFrame, parent: Instance)
+	local m = model("RouletteTable", parent)
+	box("Base", Vector3.new(14, 3, 5), cf * CFrame.new(-2, 1.7, 0), Color3.fromRGB(40, 25, 15), Enum.Material.Wood, m)
+	box("Rail", Vector3.new(18, 0.6, 8), cf * CFrame.new(-2, 3.4, 0), Color3.fromRGB(70, 35, 20), Enum.Material.Wood, m)
+	local felt = box("Felt", Vector3.new(17, 0.3, 7), cf * CFrame.new(-2, 3.75, 0), C.Felt, Enum.Material.Fabric, m)
+	sign(felt, Enum.NormalId.Top, "0 · 1-36 · SINGLE ZERO ROULETTE", C.Gold)
+
+	-- Wheel bowl and the spinning wheel itself (a Model so the server can pivot it)
+	cylinder("Bowl", 1.2, 8, cf * CFrame.new(9, 3.9, 0), Color3.fromRGB(70, 35, 20), Enum.Material.Wood, m)
+	local wheel = model("Wheel", m)
+	local center = cf * CFrame.new(9, 4.6, 0)
+	cylinder("Disc", 0.3, 6.6, center, C.Black, nil, wheel)
+	for i = 0, 5 do
+		box("Spoke", Vector3.new(6.4, 0.34, 0.6), center * CFrame.Angles(0, math.rad(i * 30), 0), if i % 2 == 0 then C.Red else C.Black, nil, wheel)
+	end
+	cylinder("Pocket0", 0.36, 1.6, center, C.Felt, nil, wheel)
+	cylinder("Turret", 1, 0.9, center * CFrame.new(0, 0.5, 0), C.Gold, Enum.Material.Metal, wheel)
+	wheel.WorldPivot = center
+
+	staff(cf * CFrame.new(-2, 0, 5.5), Color3.fromRGB(20, 20, 20), m)
+	for x = -8, 4, 4 do
+		local pos = cf * CFrame.new(x, 0, -5.5)
+		cylinder("StoolSeat", 0.5, 2.4, pos * CFrame.new(0, 2.5, 0), C.Red, Enum.Material.Fabric, m)
+		box("StoolLeg", Vector3.new(0.4, 2.3, 0.4), pos * CFrame.new(0, 1.15, 0), C.Gold, Enum.Material.Metal, m)
+	end
+	prompt(felt, "Roulette", "Play Roulette", "Roulette Table")
+	m:AddTag("RouletteTable")
+end
+
+local function buildTables()
+	local f = folder("TableGames")
+	for _, z in { -62, -38, -14 } do
+		-- Each table's LookVector points toward the lobby, where the players sit;
+		-- the dealer stands on the far side facing them.
+		local bj = Vector3.new(-22, 0.2, z)
+		blackjackTable(CFrame.lookAt(bj, bj + Vector3.zAxis), f)
+		local rl = Vector3.new(20, 0.2, z)
+		rouletteTable(CFrame.lookAt(rl, rl + Vector3.zAxis), f)
+	end
+end
+
+-- VIP Lounge: a private room behind the table games ----------------------------
+
+local function buildLounge()
+	local f = folder("VIPLounge")
+	local x0, x1, z0, z1, h = -40, 40, -130, -82, 24 -- interior bounds
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local w, d = x1 - x0, z1 - z0
+	local wall = Color3.fromRGB(18, 12, 6)
+
+	-- Shell
+	box("Floor", Vector3.new(w + 4, 1, d + 2), CFrame.new(cx, -0.5, cz - 1), Color3.fromRGB(15, 15, 18), Enum.Material.Marble, f)
+	box("Runner", Vector3.new(8, 0.2, d - 6), CFrame.new(0, 0.1, cz - 1), Color3.fromRGB(120, 20, 30), Enum.Material.Fabric, f)
+	box("WallL", Vector3.new(2, h, d + 2), CFrame.new(x0 - 1, h / 2, cz - 1), wall, Enum.Material.Wood, f)
+	box("WallR", Vector3.new(2, h, d + 2), CFrame.new(x1 + 1, h / 2, cz - 1), wall, Enum.Material.Wood, f)
+	box("WallBack", Vector3.new(w + 4, h, 2), CFrame.new(cx, h / 2, z0 - 1), wall, Enum.Material.Wood, f)
+	box("Ceiling", Vector3.new(w + 4, 1, d + 4), CFrame.new(cx, h + 0.5, cz - 1), Color3.fromRGB(10, 8, 5), nil, f)
+	for _, y in { 0.6, h - 1.5 } do
+		box("Trim", Vector3.new(0.3, 0.5, d), CFrame.new(x0 + 0.1, y, cz), C.Gold, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(0.3, 0.5, d), CFrame.new(x1 - 0.1, y, cz), C.Gold, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(w, 0.5, 0.3), CFrame.new(cx, y, z0 + 0.1), C.Gold, Enum.Material.Neon, f)
+	end
+
+	-- Chandelier
+	local chPos = Vector3.new(0, h - 5, cz)
+	for ring = 1, 3 do
+		for i = 0, 11 do
+			local a = i / 12 * math.pi * 2
+			ball("Crystal", 0.8, CFrame.new(chPos + Vector3.new(math.cos(a) * ring * 1.6, -ring, math.sin(a) * ring * 1.6)), Color3.fromRGB(255, 235, 190), Enum.Material.Neon, f)
+		end
+	end
+	local core = ball("ChandelierCore", 2.2, CFrame.new(chPos), C.Gold, Enum.Material.Neon, f)
+	light(core, Color3.fromRGB(255, 220, 160), 50, 2)
+
+	-- The door: a gold force field that only VIP players can walk through
+	local door = box("VIPDoor", Vector3.new(12, 12, 1), CFrame.new(0, 6, -81), C.Gold, Enum.Material.ForceField, f)
+	door.Transparency = 0.2
+	door.CollisionGroup = "VIPDoor"
+	for _, x in { -6.6, 6.6 } do
+		box("DoorPillar", Vector3.new(1.2, 12, 2.4), CFrame.new(x, 6, -81), C.Gold, Enum.Material.Metal, f)
+	end
+	bigSign("⭐ VIP LOUNGE ⭐", Vector3.new(0, 16, -79.4), Vector3.zAxis, Vector2.new(20, 4), C.Gold, C.Red)
+
+	-- Velvet ropes leading up to the door
+	for _, x in { -6, 6 } do
+		for _, z in { -78, -72 } do
+			cylinder("Stanchion", 3, 0.5, CFrame.new(x, 1.5, z), C.Gold, Enum.Material.Metal, f)
+			ball("StanchionTop", 0.8, CFrame.new(x, 3.1, z), C.Gold, Enum.Material.Metal, f)
+		end
+		box("Rope", Vector3.new(0.3, 0.3, 6), CFrame.new(x, 2.7, -75), C.Red, Enum.Material.Fabric, f)
+	end
+
+	-- Bouncer: talk to him to buy the pass
+	local bouncerCf = CFrame.lookAt(Vector3.new(10, 0, -78), Vector3.new(10, 0, -60))
+	staff(bouncerCf, C.Black, f)
+	local podium = box("BouncerPodium", Vector3.new(2.4, 3.6, 1.6), bouncerCf * CFrame.new(0, 1.8, -2), C.Black, Enum.Material.Metal, f)
+	local podiumSign = box("PodiumSign", Vector3.new(2.2, 1, 0.2), bouncerCf * CFrame.new(0, 3, -2.85), C.Black, nil, f)
+	sign(podiumSign, Enum.NormalId.Front, "VIP ONLY", C.Gold)
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = "Talk to the Bouncer"
+	pp.ObjectText = "VIP Lounge"
+	pp.MaxActivationDistance = 10
+	pp.RequiresLineOfSight = false
+	pp:SetAttribute("Game", "Shop")
+	pp:SetAttribute("Tab", "Pass")
+	pp.Parent = podium
+
+	-- Diamond VIP slots along the left wall
+	local i = 0
+	for z = -92, -120, -7 do
+		i += 1
+		local pos = Vector3.new(x0 + 4, 0.2, z)
+		slotMachine(CFrame.lookAt(pos, pos + Vector3.xAxis), i, f, true)
+	end
+
+	-- High limit blackjack
+	local bj = Vector3.new(16, 0.2, -98)
+	blackjackTable(CFrame.lookAt(bj, bj + Vector3.zAxis), f, true)
+
+	-- VIP bar along the back wall
+	local barCf = CFrame.lookAt(Vector3.new(0, 0, z0 + 6), Vector3.new(0, 0, 0))
+	local bar = box("BarCounter", Vector3.new(26, 4, 3), barCf * CFrame.new(0, 2, 0), Color3.fromRGB(40, 20, 10), Enum.Material.Wood, f)
+	box("BarTop", Vector3.new(26.4, 0.3, 3.4), barCf * CFrame.new(0, 4.15, 0), C.Gold, Enum.Material.Metal, f)
+	box("BarShelf", Vector3.new(24, 0.3, 1.2), barCf * CFrame.new(0, 7, 4.4), C.Gold, Enum.Material.Metal, f)
+	local bottleColors = { C.SapphireLight, C.Red, Color3.fromRGB(80, 220, 120), C.Gold, Color3.fromRGB(200, 80, 255) }
+	for b = 0, 10 do
+		cylinder("Bottle", 1.6, 0.6, barCf * CFrame.new(-10 + b * 2, 8, 4.4), bottleColors[(b % #bottleColors) + 1], Enum.Material.Neon, f)
+	end
+	for sx = -9, 9, 4.5 do
+		cylinder("BarStool", 0.5, 2.2, barCf * CFrame.new(sx, 2.6, -3.2), C.Red, Enum.Material.Fabric, f)
+		box("BarStoolLeg", Vector3.new(0.4, 2.4, 0.4), barCf * CFrame.new(sx, 1.2, -3.2), C.Gold, Enum.Material.Metal, f)
+	end
+	staff(barCf * CFrame.new(0, 0, 3), C.Gold, f)
+	local barSign = box("BarSign", Vector3.new(14, 3, 0.6), barCf * CFrame.new(0, 13, 5), C.Black, nil, f)
+	sign(barSign, Enum.NormalId.Front, "🍸 VIP BAR", C.Gold)
+	prompt(bar, "VIPBar", "Grab a VIP Drink", "+" .. Config.VIP.DailyBonus .. " chips daily")
+
+	-- Lounge seating
+	for _, z in { -88, -96 } do
+		local facing = if z == -88 then -1 else 1
+		local seatCf = CFrame.lookAt(Vector3.new(30, 0, z), Vector3.new(30, 0, z + facing))
+		box("Couch", Vector3.new(10, 1.6, 3.5), seatCf * CFrame.new(0, 0.8, 0), Color3.fromRGB(110, 20, 40), Enum.Material.Fabric, f)
+		box("CouchBack", Vector3.new(10, 3, 1), seatCf * CFrame.new(0, 2, 1.6), Color3.fromRGB(110, 20, 40), Enum.Material.Fabric, f)
+	end
+	box("CoffeeTable", Vector3.new(6, 1.4, 3), CFrame.new(30, 0.7, -92), C.Gold, Enum.Material.Glass, f)
+
+	-- Aquarium wall
+	local tank = box("Aquarium", Vector3.new(0.6, 10, 22), CFrame.new(x1 - 0.5, 7, -112), Color3.fromRGB(40, 140, 255), Enum.Material.Glass, f)
+	tank.Transparency = 0.35
+	light(tank, Color3.fromRGB(60, 160, 255), 25, 1.5)
+	local fishColors = { C.Gold, Color3.fromRGB(255, 120, 40), C.Red, C.White }
+	for fsh = 1, 8 do
+		local fish = box("Fish", Vector3.new(0.3, 0.6, 1.2), CFrame.new(x1 - 0.5, 3.5 + (fsh * 1.3) % 7, -121 + fsh * 2.2), fishColors[(fsh % #fishColors) + 1], Enum.Material.Neon, f)
+		fish.CanCollide = false
+	end
+
+	return {
+		Door = door,
+		Min = Vector3.new(x0, -5, z0),
+		Max = Vector3.new(x1, h + 5, z1),
+		Outside = CFrame.new(0, 3, -70),
+	}
+end
+
+-- Electric Derby (horse racing) ------------------------------------------------
+
+local function buildHorse(index: number, start: CFrame, color: Color3, parent: Instance): Model
+	local m = model("Horse" .. index, parent)
+	local function p(name: string, size: Vector3, offset: CFrame, col: Color3, mat: Enum.Material?)
+		local part = box(name, size, start * offset, col, mat, m)
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+		return part
+	end
+	local body = p("Body", Vector3.new(1.6, 1.6, 4), CFrame.new(), color, Enum.Material.Metal)
+	p("Neck", Vector3.new(0.9, 1.8, 0.9), CFrame.new(0, 1.0, -1.9) * CFrame.Angles(math.rad(-30), 0, 0), color, Enum.Material.Metal)
+	p("Head", Vector3.new(0.9, 0.9, 1.7), CFrame.new(0, 1.9, -2.7), color, Enum.Material.Metal)
+	p("Mane", Vector3.new(0.3, 1.6, 0.4), CFrame.new(0, 1.3, -1.6) * CFrame.Angles(math.rad(-30), 0, 0), C.Black)
+	for _, x in { -0.5, 0.5 } do
+		for _, z in { -1.4, 1.4 } do
+			p("Leg", Vector3.new(0.4, 2, 0.4), CFrame.new(x, -1.6, z), color, Enum.Material.Metal)
+		end
+	end
+	p("Tail", Vector3.new(0.3, 1.4, 0.3), CFrame.new(0, 0.1, 2.3) * CFrame.Angles(math.rad(35), 0, 0), C.Black)
+	p("Jockey", Vector3.new(1, 1.2, 0.8), CFrame.new(0, 1.4, -0.2), C.White)
+	local helmet = p("Helmet", Vector3.new(0.8, 0.8, 0.8), CFrame.new(0, 2.4, -0.3), color, Enum.Material.Neon)
+	helmet.Shape = Enum.PartType.Ball
+	p("Pole", Vector3.new(0.25, 1.8, 0.25), CFrame.new(0, -1.5, 0), Color3.fromRGB(160, 160, 170), Enum.Material.Metal)
+	sign(body, Enum.NormalId.Left, tostring(index), C.White)
+	sign(body, Enum.NormalId.Right, tostring(index), C.White)
+	light(body, color, 8, 1)
+	m.PrimaryPart = body
+	m.WorldPivot = start
+	return m
+end
+
+local function kiosk(cf: CFrame, parent: Instance)
+	local m = model("DerbyKiosk", parent)
+	local stand = box("Stand", Vector3.new(3, 4.5, 2), cf * CFrame.new(0, 2.45, 0), Color3.fromRGB(30, 32, 50), Enum.Material.Metal, m)
+	local screen = box("Screen", Vector3.new(2.6, 1.8, 0.2), cf * CFrame.new(0, 3.6, -1.05), Color3.new(0, 0, 0), Enum.Material.Glass, m)
+	sign(screen, Enum.NormalId.Front, "⚡ BET\nHERE", Color3.fromRGB(255, 230, 80))
+	box("Top", Vector3.new(3.2, 0.5, 2.2), cf * CFrame.new(0, 4.95, 0), C.SapphireLight, Enum.Material.Neon, m)
+	prompt(stand, "Racing", "Bet on the Race", "Electric Derby")
+end
+
+local function buildDerby()
+	local f = folder("ElectricDerby")
+	local horsesFolder = folder("DerbyHorses")
+	local lanes = #Config.Racing.Horses
+	local laneW = 5
+	local x0 = 60 -- left edge of the track
+	local trackW = lanes * laneW
+	local cx = x0 + trackW / 2
+	local zStart, zFinish = 50, -50
+	local top = 3
+
+	-- Raised track deck
+	box("Deck", Vector3.new(trackW + 4, top, 116), CFrame.new(cx, top / 2, 0), Color3.fromRGB(20, 22, 35), Enum.Material.Metal, f)
+	for i = 1, lanes do
+		local lx = x0 + (i - 0.5) * laneW
+		box("Lane", Vector3.new(laneW - 0.3, 0.1, 112), CFrame.new(lx, top + 0.05, 0), if i % 2 == 0 then Color3.fromRGB(30, 50, 100) else Color3.fromRGB(25, 40, 85), Enum.Material.SmoothPlastic, f)
+		box("Slot", Vector3.new(0.3, 0.12, 112), CFrame.new(lx, top + 0.06, 0), Config.Racing.Horses[i].Color, Enum.Material.Neon, f)
+	end
+	for i = 0, lanes do
+		box("Divider", Vector3.new(0.3, 0.4, 112), CFrame.new(x0 + i * laneW, top + 0.2, 0), C.White, Enum.Material.Neon, f)
+	end
+	-- Glass rail around the deck
+	local glass = Color3.fromRGB(150, 200, 255)
+	for _, side in { -1, 1 } do
+		local g = box("Glass", Vector3.new(0.4, 2.5, 116), CFrame.new(cx + side * (trackW / 2 + 2), top + 1.25, 0), glass, Enum.Material.Glass, f)
+		g.Transparency = 0.6
+		local e = box("Glass", Vector3.new(trackW + 4, 2.5, 0.4), CFrame.new(cx, top + 1.25, side * 58), glass, Enum.Material.Glass, f)
+		e.Transparency = 0.6
+	end
+
+	-- Start gate and finish line
+	box("Gate", Vector3.new(trackW + 2, 0.8, 0.8), CFrame.new(cx, top + 7, zStart + 2), C.Gold, Enum.Material.Metal, f)
+	for _, side in { -1, 1 } do
+		box("GatePost", Vector3.new(0.8, 7, 0.8), CFrame.new(cx + side * (trackW / 2 + 1), top + 3.5, zStart + 2), C.Gold, Enum.Material.Metal, f)
+		box("FinishPost", Vector3.new(0.8, 9, 0.8), CFrame.new(cx + side * (trackW / 2 + 1), top + 4.5, zFinish), C.White, Enum.Material.Metal, f)
+	end
+	local cols = trackW / 2.5
+	for i = 0, cols - 1 do
+		for row = 0, 1 do
+			local white = (i + row) % 2 == 0
+			box("Check", Vector3.new(2.5, 0.14, 1), CFrame.new(x0 + 1.25 + i * 2.5, top + 0.07, zFinish - 0.5 + row), if white then C.White else C.Black, nil, f)
+		end
+	end
+	local finish = box("FinishBanner", Vector3.new(trackW + 2, 3, 0.4), CFrame.lookAt(Vector3.new(cx, top + 10.5, zFinish), Vector3.new(cx, top + 10.5, zFinish + 1)), C.SapphireDark, nil, f)
+	sign(finish, Enum.NormalId.Front, "🏁 FINISH 🏁", C.White)
+
+	-- Horses (anchored, moved by the race script)
+	local horses = {}
+	local starts = {}
+	for i, h in Config.Racing.Horses do
+		local lx = x0 + (i - 0.5) * laneW
+		local start = CFrame.lookAt(Vector3.new(lx, top + 2.6, zStart), Vector3.new(lx, top + 2.6, zFinish))
+		starts[i] = start
+		horses[i] = buildHorse(i, start, h.Color, horsesFolder)
+	end
+
+	-- Tote board
+	local boardPos = Vector3.new(cx, 20, -66)
+	box("BoardFrame", Vector3.new(42, 18, 0.5), CFrame.lookAt(boardPos, boardPos + Vector3.zAxis) * CFrame.new(0, 0, 0.5), C.SapphireLight, Enum.Material.Neon, f)
+	local board = box("ToteBoard", Vector3.new(40, 16, 0.6), CFrame.lookAt(boardPos, boardPos + Vector3.zAxis), Color3.new(0, 0, 0), nil, f)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 25
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = gui
+	local rows = 1 + lanes
+	for i = 0, lanes do
+		local label = Instance.new("TextLabel")
+		label.Name = if i == 0 then "Title" else "Line" .. i
+		label.LayoutOrder = i
+		label.Size = UDim2.fromScale(1, 1 / rows)
+		label.BackgroundTransparency = 1
+		label.TextScaled = true
+		label.Font = if i == 0 then Enum.Font.FredokaOne else Enum.Font.GothamBold
+		label.TextColor3 = if i == 0 then Color3.fromRGB(255, 230, 80) else C.White
+		label.TextXAlignment = if i == 0 then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+		label.Text = if i == 0 then "ELECTRIC DERBY" else ""
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0.05, 0)
+		pad.PaddingTop = UDim.new(0.1, 0)
+		pad.PaddingBottom = UDim.new(0.1, 0)
+		pad.Parent = label
+		label.Parent = gui
+	end
+	gui.Parent = board
+
+	-- Betting kiosks: three in front of the start, three along the right side
+	for _, x in { cx - 10, cx, cx + 10 } do
+		local pos = Vector3.new(x, 0.2, 66)
+		kiosk(CFrame.lookAt(pos, pos + Vector3.zAxis), f)
+	end
+	for _, z in { 35, 10, -15 } do
+		local pos = Vector3.new(106, 0.2, z)
+		kiosk(CFrame.lookAt(pos, pos - Vector3.xAxis), f)
+	end
+
+	-- Grandstand on the left side of the track
+	for step = 0, 3 do
+		local h = 1 + step * 1.4
+		box("Bleacher", Vector3.new(3, h, 90), CFrame.new(x0 - 4 - step * 3, h / 2, 0), Color3.fromRGB(40, 45, 70), Enum.Material.Metal, f)
+		box("BleacherEdge", Vector3.new(0.3, 0.2, 90), CFrame.new(x0 - 2.6 - step * 3, h + 0.1, 0), C.SapphireLight, Enum.Material.Neon, f)
+	end
+
+	return {
+		Horses = horses,
+		LaneStarts = starts,
+		Length = zStart - zFinish,
+		Board = gui,
+	}
+end
+
+-- Leaderboards: two glowing boards in the lobby ---------------------------------
+
+local function leaderboardBoard(title: string, accent: Color3, pos: Vector3, parent: Instance): SurfaceGui
+	local cf = CFrame.lookAt(pos, pos + Vector3.zAxis)
+	local m = model(title, parent)
+	box("Stand", Vector3.new(3, pos.Y - 9, 2), CFrame.new(pos.X, (pos.Y - 9) / 2, pos.Z - 0.6), C.Gold, Enum.Material.Metal, m)
+	box("Frame", Vector3.new(19, 19, 0.4), cf * CFrame.new(0, 0, 0.5), accent, Enum.Material.Neon, m)
+	local face = box("Board", Vector3.new(18, 18, 0.6), cf, C.SapphireDark, nil, m)
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = gui
+	local size = Config.Leaderboards.Size
+	for i = 0, size do
+		local label = Instance.new("TextLabel")
+		label.Name = if i == 0 then "Title" else "Row" .. i
+		label.LayoutOrder = i
+		label.Size = UDim2.fromScale(1, if i == 0 then 0.16 else 0.84 / size)
+		label.BackgroundTransparency = 1
+		label.TextScaled = true
+		label.Font = if i == 0 then Enum.Font.FredokaOne else Enum.Font.GothamBold
+		label.TextColor3 = if i == 0 then accent else C.White
+		label.TextXAlignment = if i == 0 then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+		label.Text = if i == 0 then title else string.format("%d.  —", i)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0.06, 0)
+		pad.PaddingRight = UDim.new(0.06, 0)
+		pad.PaddingTop = UDim.new(0.12, 0)
+		pad.PaddingBottom = UDim.new(0.12, 0)
+		pad.Parent = label
+		label.Parent = gui
+	end
+	gui.Parent = face
+	prompt(face, "Leaderboard", "View Leaderboards", title)
+	return gui
+end
+
+local function buildLeaderboards()
+	local f = folder("Leaderboards")
+	return {
+		Chips = leaderboardBoard("🏆 MOST CHIPS", C.Gold, Vector3.new(-28, 13, 24), f),
+		BiggestWin = leaderboardBoard("💎 BIGGEST WIN", C.SapphireLight, Vector3.new(28, 13, 24), f),
+	}
+end
+
+-- Entry point ----------------------------------------------------------------
+
+function MapBuilder.Build()
+	clearDefaults()
+	setupLighting()
+
+	-- Collision groups for the VIP door: VIP players pass through it, everyone else bumps into it.
+	for _, group in { "VIPDoor", "VIPPlayer" } do
+		if not PhysicsService:IsCollisionGroupRegistered(group) then
+			PhysicsService:RegisterCollisionGroup(group)
+		end
+	end
+	PhysicsService:CollisionGroupSetCollidable("VIPDoor", "VIPPlayer", false)
+
+	root = Instance.new("Folder")
+	root.Name = "SapphireCasino"
+	root.Parent = workspace
+
+	buildShell()
+	buildOutside()
+	buildLobby()
+	buildSlots()
+	buildTables()
+	return {
+		Track = buildDerby(),
+		Leaderboards = buildLeaderboards(),
+		Lounge = buildLounge(),
+	}
+end
+
+return MapBuilder
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Remotes</string><ProtectedString name="Source"><![CDATA[-- Creates every RemoteEvent / RemoteFunction the client talks to.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local FUNCTIONS = { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop" }
+local EVENTS = { "Notify", "RaceState", "RaceProgress" }
+
+local folder = Instance.new("Folder")
+folder.Name = "Remotes"
+
+local Remotes = {
+	Functions = {} :: { [string]: RemoteFunction },
+	Events = {} :: { [string]: RemoteEvent },
+}
+
+for _, name in FUNCTIONS do
+	local rf = Instance.new("RemoteFunction")
+	rf.Name = name
+	rf.Parent = folder
+	Remotes.Functions[name] = rf
+end
+
+for _, name in EVENTS do
+	local re = Instance.new("RemoteEvent")
+	re.Name = name
+	re.Parent = folder
+	Remotes.Events[name] = re
+end
+
+folder.Parent = ReplicatedStorage
+
+-- Show a toast message to one player. kind: "info" | "win" | "error"
+function Remotes.Toast(player: Player, text: string, kind: string?)
+	Remotes.Events.Notify:FireClient(player, text, kind or "info")
+end
+
+return Remotes
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Roulette</string><ProtectedString name="Source"><![CDATA[-- Single-zero roulette. The client sends a list of bets; the server checks
+-- them, takes the chips, spins, and pays out.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local Roulette = {}
+
+local rng = Random.new()
+local lastSpin: { [Player]: number } = {}
+
+-- Total returned per chip (stake included) when the bet wins.
+local PAYS = {
+	Straight = 36,
+	Red = 2,
+	Black = 2,
+	Odd = 2,
+	Even = 2,
+	Low = 2,
+	High = 2,
+	Dozen = 3,
+	Column = 3,
+}
+
+local function wins(kind: string, value: number?, n: number): boolean
+	if kind == "Straight" then
+		return n == value
+	end
+	if n == 0 then
+		return false -- zero loses every outside bet
+	end
+	if kind == "Red" then
+		return Util.RouletteColor(n) == "Red"
+	elseif kind == "Black" then
+		return Util.RouletteColor(n) == "Black"
+	elseif kind == "Odd" then
+		return n % 2 == 1
+	elseif kind == "Even" then
+		return n % 2 == 0
+	elseif kind == "Low" then
+		return n <= 18
+	elseif kind == "High" then
+		return n >= 19
+	elseif kind == "Dozen" then
+		return math.ceil(n / 12) == value
+	elseif kind == "Column" then
+		return ((n - 1) % 3) + 1 == value
+	end
+	return false
+end
+
+type Bet = { Kind: string, Value: number?, Amount: number }
+
+local function cleanBets(raw: any): ({ Bet }?, number)
+	if type(raw) ~= "table" then
+		return nil, 0
+	end
+	local bets: { Bet } = {}
+	local sum = 0
+	local count = 0
+	for _, b in raw do
+		count += 1
+		if count > 60 or type(b) ~= "table" then
+			return nil, 0
+		end
+		local kind = b.Kind
+		if type(kind) ~= "string" or not PAYS[kind] then
+			return nil, 0
+		end
+		local amount = Economy.CleanBet(b.Amount, Config.Roulette.MinChip, Config.Roulette.MaxTotalBet)
+		if not amount then
+			return nil, 0
+		end
+		local value: number? = nil
+		if kind == "Straight" then
+			value = Economy.CleanBet(b.Value, 0, 36)
+			if value == nil then
+				return nil, 0
+			end
+		elseif kind == "Dozen" or kind == "Column" then
+			value = Economy.CleanBet(b.Value, 1, 3)
+			if value == nil then
+				return nil, 0
+			end
+		end
+		sum += amount
+		table.insert(bets, { Kind = kind, Value = value, Amount = amount })
+	end
+	if #bets == 0 or sum > Config.Roulette.MaxTotalBet then
+		return nil, 0
+	end
+	return bets, sum
+end
+
+local function spinWheel(tableModel: Instance?)
+	if not tableModel or not tableModel:IsDescendantOf(workspace) or not tableModel:HasTag("RouletteTable") then
+		return
+	end
+	local wheel = tableModel:FindFirstChild("Wheel")
+	if wheel and wheel:IsA("Model") and not wheel:GetAttribute("Spinning") then
+		wheel:SetAttribute("Spinning", true)
+		local start = wheel:GetPivot()
+		local value = Instance.new("NumberValue")
+		value.Changed:Connect(function(angle)
+			wheel:PivotTo(start * CFrame.Angles(0, angle, 0))
+		end)
+		local tween = TweenService:Create(value, TweenInfo.new(3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+			Value = math.pi * 2 * rng:NextNumber(4, 7),
+		})
+		tween.Completed:Connect(function()
+			value:Destroy()
+			wheel:SetAttribute("Spinning", nil)
+		end)
+		tween:Play()
+	end
+end
+
+function Roulette.Init()
+	Remotes.Functions.RouletteSpin.OnServerInvoke = function(player: Player, rawBets: any, tableModel: any)
+		local now = os.clock()
+		if lastSpin[player] and now - lastSpin[player] < Config.Roulette.SpinCooldown then
+			return { ok = false, message = "The wheel is still spinning" }
+		end
+		local bets, sum = cleanBets(rawBets)
+		if not bets then
+			return { ok = false, message = "Invalid bets (max " .. Util.FormatChips(Config.Roulette.MaxTotalBet) .. " total)" }
+		end
+		if not Economy.TryDebit(player, sum) then
+			return { ok = false, message = "Not enough chips" }
+		end
+		lastSpin[player] = now
+
+		local n = rng:NextInteger(0, 36)
+		local payout = 0
+		for _, bet in bets do
+			if wins(bet.Kind, bet.Value, n) then
+				payout += bet.Amount * PAYS[bet.Kind]
+			end
+		end
+		if payout > 0 then
+			Economy.Credit(player, payout)
+			Economy.RecordWin(player, payout, sum)
+		end
+
+		if typeof(tableModel) == "Instance" then
+			spinWheel(tableModel)
+		end
+
+		return {
+			ok = true,
+			number = n,
+			color = Util.RouletteColor(n),
+			staked = sum,
+			payout = payout,
+			balance = Economy.Get(player),
+		}
+	end
+
+	Players.PlayerRemoving:Connect(function(p)
+		lastSpin[p] = nil
+	end)
+end
+
+return Roulette
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Shop</string><ProtectedString name="Source"><![CDATA[-- The Sapphire Boutique: buy cosmetics with chips, equip them, and show them
+-- on the player's character (titles, trails and auras). Purchases are saved
+-- with the rest of the player's data in Economy.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local Shop = {}
+
+local COSMETIC = "SapphireCosmetic" -- attribute on everything we add, so we can strip it again
+
+local function mark(inst: Instance): Instance
+	inst:SetAttribute(COSMETIC, true)
+	return inst
+end
+
+local function clear(character: Model)
+	for _, d in character:GetDescendants() do
+		if d:GetAttribute(COSMETIC) then
+			d:Destroy()
+		end
+	end
+end
+
+local function addTitle(item, head: BasePart)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "SapphireTitle"
+	gui.Size = UDim2.new(7, 0, 1.1, 0)
+	gui.StudsOffset = Vector3.new(0, 2.4, 0)
+	gui.MaxDistance = 90
+	gui.LightInfluence = 0
+	gui.Adornee = head
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = item.Text
+	label.TextColor3 = item.Color
+	label.TextScaled = true
+	label.Font = Enum.Font.FredokaOne
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Parent = label
+	label.Parent = gui
+	mark(gui).Parent = head
+end
+
+local function addTrail(item, root: BasePart)
+	local a0 = mark(Instance.new("Attachment")) :: Attachment
+	a0.Name = "TrailTop"
+	a0.Position = Vector3.new(0, 0.9, 0)
+	a0.Parent = root
+	local a1 = mark(Instance.new("Attachment")) :: Attachment
+	a1.Name = "TrailBottom"
+	a1.Position = Vector3.new(0, -0.9, 0)
+	a1.Parent = root
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.Color = item.Colors
+	trail.Lifetime = 0.7
+	trail.LightEmission = 0.8
+	trail.FaceCamera = true
+	trail.Transparency = NumberSequence.new(0.1, 1)
+	trail.WidthScale = NumberSequence.new(1, 0.2)
+	mark(trail).Parent = root
+end
+
+local function particles(color: Color3, rate: number, size: number): ParticleEmitter
+	local p = Instance.new("ParticleEmitter")
+	p.Color = ColorSequence.new(color)
+	p.LightEmission = 1
+	p.Rate = rate
+	p.Lifetime = NumberRange.new(1, 2)
+	p.Speed = NumberRange.new(0.5, 1.5)
+	p.SpreadAngle = Vector2.new(180, 180)
+	p.Size = NumberSequence.new(size, 0)
+	p.Transparency = NumberSequence.new(0.2, 1)
+	return p
+end
+
+local function light(color: Color3, range: number): PointLight
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = 2
+	return l
+end
+
+local function addAura(item, root: BasePart)
+	local effects: { Instance } = {}
+	if item.Effect == "Sparkles" then
+		local s = Instance.new("Sparkles")
+		s.SparkleColor = item.Color
+		table.insert(effects, s)
+	elseif item.Effect == "Glow" then
+		table.insert(effects, light(item.Color, 12))
+		table.insert(effects, particles(item.Color, 12, 0.5))
+	elseif item.Effect == "Smoke" then
+		local s = Instance.new("Smoke")
+		s.Color = item.Color
+		s.Opacity = 0.12
+		s.RiseVelocity = 2
+		s.Size = 2
+		table.insert(effects, s)
+		table.insert(effects, particles(item.Color, 6, 0.4))
+	elseif item.Effect == "Fire" then
+		local f = Instance.new("Fire")
+		f.Color = item.Color
+		f.SecondaryColor = Color3.new(1, 1, 1)
+		f.Size = 4
+		f.Heat = 6
+		table.insert(effects, f)
+		table.insert(effects, light(item.Color, 10))
+	elseif item.Effect == "Royal" then
+		local s = Instance.new("Sparkles")
+		s.SparkleColor = Color3.fromRGB(255, 220, 100)
+		table.insert(effects, s)
+		table.insert(effects, light(item.Color, 16))
+		table.insert(effects, particles(item.Color, 25, 0.8))
+		table.insert(effects, particles(Color3.fromRGB(255, 220, 100), 10, 0.4))
+	end
+	for _, e in effects do
+		mark(e).Parent = root
+	end
+end
+
+-- Put the player's equipped cosmetics on their current character.
+function Shop.Apply(player: Player)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local head = character:WaitForChild("Head", 5) :: BasePart?
+	local root = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+	if not head or not root or character.Parent == nil then
+		return
+	end
+	clear(character)
+	local _, equipped = Economy.GetInventory(player)
+	for _, id in equipped do
+		local item = Config.ShopById[id]
+		if item then
+			if item.Category == "Title" then
+				addTitle(item, head)
+			elseif item.Category == "Trail" then
+				addTrail(item, root)
+			elseif item.Category == "Aura" then
+				addAura(item, root)
+			end
+		end
+	end
+end
+
+local function state(player: Player, message: string?)
+	local owned, equipped = Economy.GetInventory(player)
+	return { ok = true, owned = owned, equipped = equipped, balance = Economy.Get(player), message = message }
+end
+
+local function fail(message: string)
+	return { ok = false, message = message }
+end
+
+local actions = {}
+
+function actions.List(player: Player)
+	return state(player)
+end
+
+function actions.Buy(player: Player, id: any)
+	local item = type(id) == "string" and Config.ShopById[id]
+	if not item then
+		return fail("That item doesn't exist")
+	end
+	if Economy.Owns(player, item.Id) then
+		return fail("You already own " .. item.Name)
+	end
+	if not Economy.TryDebit(player, item.Price) then
+		return fail("You need " .. Util.FormatChips(item.Price - Economy.Get(player)) .. " more chips")
+	end
+	Economy.Grant(player, item.Id)
+	if item.Category == "Pass" then
+		return state(player, "Welcome to the club! " .. item.Name .. " unlocked.")
+	end
+	Economy.SetEquipped(player, item.Category, item.Id) -- wear it straight away
+	task.spawn(Shop.Apply, player)
+	return state(player, "Bought " .. item.Name .. "!")
+end
+
+function actions.Equip(player: Player, id: any)
+	local item = type(id) == "string" and Config.ShopById[id]
+	if not item or not Economy.Owns(player, item.Id) then
+		return fail("You don't own that")
+	end
+	if item.Category == "Pass" then
+		return fail("Passes are always active")
+	end
+	Economy.SetEquipped(player, item.Category, item.Id)
+	task.spawn(Shop.Apply, player)
+	return state(player)
+end
+
+function actions.Unequip(player: Player, category: any)
+	if type(category) ~= "string" or not table.find(Config.Shop.Categories, category) then
+		return fail("Unknown category")
+	end
+	Economy.SetEquipped(player, category, nil)
+	task.spawn(Shop.Apply, player)
+	return state(player)
+end
+
+local function watch(player: Player)
+	player.CharacterAdded:Connect(function()
+		Shop.Apply(player)
+	end)
+	if player.Character then
+		task.spawn(Shop.Apply, player)
+	end
+end
+
+function Shop.Init()
+	Remotes.Functions.Shop.OnServerInvoke = function(player: Player, action: any, arg: any)
+		if not Economy.IsReady(player) then
+			return fail("Still loading...")
+		end
+		local handler = type(action) == "string" and actions[action]
+		if not handler then
+			return fail("Unknown action")
+		end
+		return handler(player, arg)
+	end
+
+	-- Start dressing characters once the player's saved inventory has loaded.
+	Economy.Loaded:Connect(watch)
+	for _, p in Players:GetPlayers() do
+		if Economy.IsReady(p) then
+			watch(p)
+		end
+	end
+end
+
+return Shop
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Slot machines. The server picks every reel; the client only animates.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local Slots = {}
+
+local rng = Random.new()
+local symbols = Config.Slots.Symbols
+local totalWeight = 0
+for _, s in symbols do
+	totalWeight += s.Weight
+end
+
+local lastSpin: { [Player]: number } = {}
+
+local function drawSymbol()
+	local roll = rng:NextNumber() * totalWeight
+	for _, s in symbols do
+		roll -= s.Weight
+		if roll <= 0 then
+			return s
+		end
+	end
+	return symbols[1]
+end
+
+-- Returns the payout multiplier and a description of the win.
+local function evaluate(a, b, c): (number, string?)
+	if a == b and b == c then
+		return a.Three, "Three " .. a.Id .. "s!"
+	end
+	local pair = if a == b or a == c then a elseif b == c then b else nil
+	if pair and pair.Pair then
+		return pair.Pair, "Pair of " .. pair.Id .. "s"
+	end
+	return 0, nil
+end
+
+-- Show the result on the machine's own screen, so people walking past see it too.
+local function showOnMachine(machine: Instance?, icons: { string })
+	if not machine or not machine:IsDescendantOf(workspace) then
+		return
+	end
+	local screen = machine:FindFirstChild("Screen", true)
+	local gui = screen and screen:FindFirstChildOfClass("SurfaceGui")
+	if gui then
+		for i = 1, 3 do
+			local label = gui:FindFirstChild("Reel" .. i) :: TextLabel?
+			if label then
+				label.Text = icons[i]
+			end
+		end
+	end
+end
+
+function Slots.Init()
+	Remotes.Functions.SlotsSpin.OnServerInvoke = function(player: Player, bet: any, machine: any)
+		local now = os.clock()
+		if lastSpin[player] and now - lastSpin[player] < Config.Slots.SpinCooldown then
+			return { ok = false, message = "Slow down!" }
+		end
+
+		-- Diamond VIP machines in the lounge allow bigger bets, for pass holders only
+		local vipMachine = typeof(machine) == "Instance" and machine:HasTag("SlotMachine") and machine:GetAttribute("VIP") == true
+		if vipMachine and not Economy.IsVIP(player) then
+			return { ok = false, message = "Diamond VIP slots need a VIP Lounge Pass" }
+		end
+		local maxBet = if vipMachine then Config.VIP.SlotsMaxBet else Config.Slots.MaxBet
+		local amount = Economy.CleanBet(bet, Config.Slots.MinBet, maxBet)
+		if not amount then
+			return { ok = false, message = "Bet must be between " .. Config.Slots.MinBet .. " and " .. maxBet }
+		end
+		if not Economy.TryDebit(player, amount) then
+			return { ok = false, message = "Not enough chips" }
+		end
+		lastSpin[player] = now
+
+		local a, b, c = drawSymbol(), drawSymbol(), drawSymbol()
+		local multiplier, label = evaluate(a, b, c)
+		local payout = math.floor(amount * multiplier)
+		if payout > 0 then
+			Economy.Credit(player, payout)
+			Economy.RecordWin(player, payout, amount)
+		end
+
+		local icons = { a.Icon, b.Icon, c.Icon }
+		if typeof(machine) == "Instance" and machine:HasTag("SlotMachine") then
+			-- Wait for the client's reel animation before revealing it on the cabinet.
+			task.delay(1.6, showOnMachine, machine, icons)
+		end
+
+		return {
+			ok = true,
+			reels = { a.Id, b.Id, c.Id },
+			icons = icons,
+			bet = amount,
+			payout = payout,
+			label = label,
+			balance = Economy.Get(player),
+			jackpot = a == b and b == c and a.Id == "Sapphire",
+		}
+	end
+
+	game:GetService("Players").PlayerRemoving:Connect(function(p)
+		lastSpin[p] = nil
+	end)
+end
+
+return Slots
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">VIPLounge</string><ProtectedString name="Source"><![CDATA[-- VIP Lounge access. Pass holders' characters go in the "VIPPlayer" collision
+-- group, which passes through the gold door; everyone else bumps into it.
+-- As a backstop (e.g. exploiters noclipping), anyone without the pass found
+-- inside the lounge is sent back out.
+local Players = game:GetService("Players")
+
+local Remotes = require(script.Parent.Remotes)
+
+export type LoungeRefs = {
+	Door: BasePart,
+	Min: Vector3,
+	Max: Vector3,
+	Outside: CFrame,
+}
+
+local VIPLounge = {}
+
+local function isVIP(player: Player): boolean
+	return player:GetAttribute("VIP") == true
+end
+
+local function setGroup(character: Model, vip: boolean)
+	local group = if vip then "VIPPlayer" else "Default"
+	for _, d in character:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CollisionGroup = group
+		end
+	end
+end
+
+local function watchCharacter(player: Player, character: Model)
+	setGroup(character, isVIP(player))
+	-- Accessories and tools added later need the right group too
+	character.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") then
+			d.CollisionGroup = if isVIP(player) then "VIPPlayer" else "Default"
+		end
+	end)
+end
+
+local function watchPlayer(player: Player)
+	player.CharacterAdded:Connect(function(character)
+		watchCharacter(player, character)
+	end)
+	if player.Character then
+		watchCharacter(player, player.Character)
+	end
+	-- Buying the pass mid-session opens the door straight away
+	player:GetAttributeChangedSignal("VIP"):Connect(function()
+		if player.Character then
+			setGroup(player.Character, isVIP(player))
+		end
+		if isVIP(player) then
+			Remotes.Toast(player, "⭐ The VIP Lounge is open to you. It's through the gold door behind the tables!", "win")
+		end
+	end)
+end
+
+function VIPLounge.Init(refs: LoungeRefs)
+	Players.PlayerAdded:Connect(watchPlayer)
+	for _, p in Players:GetPlayers() do
+		watchPlayer(p)
+	end
+
+	local lastWarned: { [Player]: number } = {}
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			for _, p in Players:GetPlayers() do
+				local character = p.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root and not isVIP(p) then
+					local pos = root.Position
+					local inside = pos.X > refs.Min.X
+						and pos.X < refs.Max.X
+						and pos.Y > refs.Min.Y
+						and pos.Y < refs.Max.Y
+						and pos.Z > refs.Min.Z
+						and pos.Z < refs.Max.Z
+					if inside then
+						root.CFrame = refs.Outside
+						if os.clock() - (lastWarned[p] or 0) > 5 then
+							lastWarned[p] = os.clock()
+							Remotes.Toast(p, "The VIP Lounge needs a VIP Lounge Pass. Talk to the bouncer!", "error")
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(p)
+		lastWarned[p] = nil
+	end)
+end
+
+return VIPLounge
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX32"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX31"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX30"><Properties><string name="Name">Client</string></Properties><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">BlackjackUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack window: dealer and player hands, Deal / Hit / Stand / Double.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+local BC = Config.Blackjack
+
+local BlackjackUI = {}
+
+local function cardFrame(card, parent: Instance, order: number): Frame
+	local hidden = card.Rank == "?"
+	local red = card.Suit == "♥" or card.Suit == "♦"
+	local frame = Kit.make("Frame", {
+		Size = UDim2.fromOffset(62, 88),
+		BackgroundColor3 = if hidden then C.Sapphire else C.White,
+		LayoutOrder = order,
+		Parent = parent,
+	}, { Kit.corner(8), Kit.stroke(if hidden then C.Gold else Color3.fromRGB(180, 180, 190), 2) })
+	Kit.label(if hidden then "💎" else card.Rank .. "\n" .. card.Suit, {
+		Size = UDim2.new(1, -8, 1, -8),
+		Position = UDim2.fromOffset(4, 4),
+		Font = Kit.TitleFont,
+		TextColor3 = if red then C.Red else C.Black,
+		MaxTextSize = 30,
+		Parent = frame,
+	})
+	return frame
+end
+
+function BlackjackUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "♠ BLACKJACK ♥", 600, 516, C.Gold)
+	local body = panel.Body
+	local busy = false
+	local tableModel: Instance? = nil
+
+	local felt = Kit.make("Frame", {
+		BackgroundColor3 = C.Felt,
+		Size = UDim2.new(1, 0, 0, 290),
+		Parent = body,
+	}, { Kit.corner(14), Kit.stroke(Color3.fromRGB(90, 50, 25), 4) })
+
+	local function handRow(y: number, title: string)
+		local label = Kit.label(title, {
+			Size = UDim2.new(1, -20, 0, 22),
+			Position = UDim2.fromOffset(10, y),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = C.Gold,
+			MaxTextSize = 20,
+			Parent = felt,
+		})
+		local row = Kit.make("Frame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, -20, 0, 92),
+			Position = UDim2.fromOffset(10, y + 24),
+			Parent = felt,
+		}, {
+			Kit.make("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				Padding = UDim.new(0, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		return label, row
+	end
+
+	local dealerLabel, dealerRow = handRow(8, "DEALER")
+	local playerLabel, playerRow = handRow(150, "YOU")
+
+	local result = Kit.label("Place your bet and press DEAL", {
+		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(0, 298),
+		MaxTextSize = 24,
+		Parent = body,
+	})
+
+	local bet = Kit.betSelector(body, BC.MinBet, BC.MaxBet, 5, { Position = UDim2.fromOffset(0, 336) })
+
+	local buttons = {}
+	local shown = { dealer = 0, player = 0 }
+
+	local function render(state)
+		if not state.ok then
+			result.TextColor3 = C.Red
+			result.Text = state.message or "Something went wrong"
+			return
+		end
+
+		-- Re-draw both hands; cards that are new since last time pop in.
+		local function draw(row: Frame, cards, key: string)
+			for _, child in row:GetChildren() do
+				if child:IsA("Frame") then
+					child:Destroy()
+				end
+			end
+			local newCards = 0
+			for i, card in cards do
+				local f = cardFrame(card, row, i)
+				if i > shown[key] then
+					Kit.pop(f)
+					task.delay(newCards * 0.12, Sounds.Play, "Card")
+					newCards += 1
+				end
+			end
+			shown[key] = #cards
+		end
+		draw(dealerRow, state.dealer, "dealer")
+		draw(playerRow, state.player, "player")
+
+		dealerLabel.Text = if #state.dealer > 0 then "DEALER  ·  " .. state.dealerTotal else "DEALER"
+		playerLabel.Text = if #state.player > 0
+			then string.format("YOU  ·  %d     (bet %s)", state.playerTotal, Util.FormatChips(state.bet))
+			else "YOU"
+
+		local playing = state.phase == "Playing"
+		Kit.setEnabled(buttons.Deal, not playing)
+		Kit.setEnabled(buttons.Hit, playing)
+		Kit.setEnabled(buttons.Stand, playing)
+		Kit.setEnabled(buttons.Double, state.canDouble)
+		bet.Frame.Visible = not playing
+
+		if playing then
+			result.TextColor3 = C.White
+			result.Text = "Hit, stand or double?"
+		elseif state.result then
+			local won = state.payout > state.bet
+			result.TextColor3 = if won then C.Gold elseif state.payout == state.bet then C.White else Color3.fromRGB(255, 120, 120)
+			result.Text = state.result .. (if state.payout > 0 then "  +" .. Util.FormatChips(state.payout) else "")
+		else
+			result.TextColor3 = C.White
+			result.Text = "Place your bet and press DEAL"
+		end
+	end
+
+	local function act(action: string)
+		if busy then
+			return
+		end
+		busy = true
+		if action == "Deal" then
+			shown.dealer, shown.player = 0, 0
+		end
+		local state = ctx.Remotes.Blackjack:InvokeServer(action, bet.Get(), tableModel)
+		busy = false
+		if state then
+			render(state)
+			-- The hand just ended (not merely re-opened): play the outcome
+			if action ~= "View" and state.ok and state.phase == "Idle" and state.result then
+				local sound = if state.payout >= state.bet * 2.5
+					then "BigWin"
+					elseif state.payout > state.bet then "Win"
+					elseif state.payout == 0 then "Lose"
+					else "Chip"
+				task.delay(0.4, Sounds.Play, sound)
+			end
+		end
+	end
+
+	local defs = {
+		{ "Deal", "DEAL", C.Sapphire },
+		{ "Hit", "HIT", Color3.fromRGB(30, 140, 70) },
+		{ "Stand", "STAND", C.Red },
+		{ "Double", "DOUBLE", Color3.fromRGB(180, 120, 20) },
+	}
+	for i, d in defs do
+		buttons[d[1]] = Kit.button(d[2], d[3], function()
+			task.spawn(act, d[1])
+		end, {
+			Size = UDim2.new(0.25, -8, 0, 44),
+			Position = UDim2.new((i - 1) * 0.25, 4, 0, 386),
+			Font = Kit.TitleFont,
+			Parent = body,
+		})
+	end
+	Kit.setEnabled(buttons.Hit, false)
+	Kit.setEnabled(buttons.Stand, false)
+	Kit.setEnabled(buttons.Double, false)
+
+	Kit.label("Dealer stands on 17 · Blackjack pays 3:2 · Double on first two cards", {
+		Size = UDim2.new(1, -240, 0, 40),
+		Position = UDim2.fromOffset(232, 338),
+		TextColor3 = C.SapphireLight,
+		MaxTextSize = 14,
+		TextWrapped = true,
+		Parent = body,
+	})
+
+	return {
+		Panel = panel,
+		Open = function(source: Instance?)
+			tableModel = source
+			local vip = source ~= nil and source:GetAttribute("VIP") == true
+			panel.SetTitle(if vip then "⭐ VIP HIGH LIMIT BLACKJACK ⭐" else "♠ BLACKJACK ♥")
+			bet.SetMax(if vip then Config.VIP.BlackjackMaxBet else BC.MaxBet)
+			-- Pick up a hand that was left in progress
+			task.spawn(act, "View")
+		end,
+		Busy = function()
+			return busy
+		end,
+	}
+end
+
+return BlackjackUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">CashierUI</string><ProtectedString name="Source"><![CDATA[-- Cashier window: free daily chips and a small refill for players who go broke.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+
+local CashierUI = {}
+
+function CashierUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "CASHIER", 420, 330, C.Gold)
+	local body = panel.Body
+	local busy = false
+
+	Kit.label("Chips are free and just for fun. They can't be bought or cashed out.", {
+		Size = UDim2.new(1, 0, 0, 44),
+		TextWrapped = true,
+		TextColor3 = C.SapphireLight,
+		MaxTextSize = 18,
+		Parent = body,
+	})
+
+	local message = Kit.label("", {
+		Size = UDim2.new(1, 0, 0, 40),
+		Position = UDim2.fromOffset(0, 196),
+		TextWrapped = true,
+		MaxTextSize = 18,
+		Parent = body,
+	})
+
+	local function claim(kind: string)
+		if busy then
+			return
+		end
+		busy = true
+		local ok, text = ctx.Remotes.ClaimBonus:InvokeServer(kind)
+		busy = false
+		message.TextColor3 = if ok then C.Gold else Color3.fromRGB(255, 140, 140)
+		message.Text = text or ""
+		if ok then
+			Sounds.Play("Coins")
+			ctx.HUD:Toast(text, "win")
+		end
+	end
+
+	Kit.button("🎁 DAILY BONUS  +" .. Util.FormatChips(Config.DailyBonus), C.Sapphire, function()
+		task.spawn(claim, "Daily")
+	end, { Size = UDim2.new(1, 0, 0, 56), Position = UDim2.fromOffset(0, 56), Font = Kit.TitleFont, Parent = body })
+
+	Kit.button("💸 OUT OF CHIPS?  +" .. Config.BrokeRefillAmount, Color3.fromRGB(90, 90, 120), function()
+		task.spawn(claim, "Refill")
+	end, { Size = UDim2.new(1, 0, 0, 56), Position = UDim2.fromOffset(0, 126), Font = Kit.TitleFont, Parent = body })
+
+	return {
+		Panel = panel,
+		Open = function()
+			message.Text = ""
+		end,
+		Busy = function()
+			return busy
+		end,
+	}
+end
+
+return CashierUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- Chip counter (top left) and toast messages (top centre).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+
+local C = Kit.Colors
+local player = Players.LocalPlayer
+
+local HUD = {}
+HUD.__index = HUD
+
+export type HUD = typeof(setmetatable({} :: {
+	Gui: ScreenGui,
+	ChipsLabel: TextLabel,
+	BestLabel: TextLabel,
+	Toasts: Frame,
+	Shown: number,
+	Frozen: boolean,
+	Version: number,
+	ToastCount: number,
+}, HUD))
+
+function HUD.new(gui: ScreenGui): HUD
+	local self = setmetatable({}, HUD) :: any
+	self.Gui = gui
+	self.Shown = 0
+	self.Frozen = false
+	self.Version = 0
+	self.ToastCount = 0
+
+	local box = Kit.make("Frame", {
+		Name = "Chips",
+		Position = UDim2.fromOffset(16, 16),
+		Size = UDim2.fromOffset(240, 70),
+		BackgroundColor3 = C.Panel,
+		Parent = gui,
+	}, { Kit.corner(14), Kit.stroke(C.Gold, 2) })
+	Kit.label("💎", { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(8, 6), MaxTextSize = 36, Parent = box })
+	self.ChipsLabel = Kit.label("0", {
+		Size = UDim2.new(1, -64, 0, 36),
+		Position = UDim2.fromOffset(56, 6),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.Gold,
+		Font = Kit.TitleFont,
+		MaxTextSize = 34,
+		Parent = box,
+	})
+	self.BestLabel = Kit.label("Biggest win: 0", {
+		Size = UDim2.new(1, -64, 0, 18),
+		Position = UDim2.fromOffset(56, 44),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.SapphireLight,
+		MaxTextSize = 16,
+		Parent = box,
+	})
+
+	self.Toasts = Kit.make("Frame", {
+		Name = "Toasts",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 16),
+		Size = UDim2.fromOffset(460, 300),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, {
+		Kit.make("UIListLayout", {
+			Padding = UDim.new(0, 6),
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	player:GetAttributeChangedSignal("Chips"):Connect(function()
+		self:Refresh()
+	end)
+	player:GetAttributeChangedSignal("BiggestWin"):Connect(function()
+		self.BestLabel.Text = "Biggest win: " .. Util.FormatChips(player:GetAttribute("BiggestWin") or 0)
+	end)
+	self:Refresh()
+	return self
+end
+
+-- Count the display up or down to the real balance.
+function HUD.Refresh(self: HUD)
+	if self.Frozen then
+		return
+	end
+	local target = player:GetAttribute("Chips") or 0
+	local from = self.Shown
+	self.Shown = target
+	self.Version += 1
+	local version = self.Version
+	if from == target then
+		self.ChipsLabel.Text = Util.FormatChips(target)
+		return
+	end
+	local value = Instance.new("NumberValue")
+	value.Value = from
+	value.Changed:Connect(function(v)
+		if version == self.Version then
+			self.ChipsLabel.Text = Util.FormatChips(v)
+		end
+	end)
+	local tween = TweenService:Create(value, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { Value = target })
+	tween.Completed:Connect(function()
+		value:Destroy()
+		if version == self.Version then
+			self.ChipsLabel.Text = Util.FormatChips(target)
+		end
+	end)
+	tween:Play()
+	self.ChipsLabel.TextColor3 = if target > from then Color3.fromRGB(120, 255, 140) else C.Gold
+	task.delay(0.8, function()
+		self.ChipsLabel.TextColor3 = C.Gold
+	end)
+end
+
+-- Hold the number still while a game animates, so a win isn't spoiled early.
+function HUD.Freeze(self: HUD)
+	self.Frozen = true
+end
+
+function HUD.Unfreeze(self: HUD)
+	self.Frozen = false
+	self:Refresh()
+end
+
+local TOAST_COLORS = {
+	info = C.Sapphire,
+	win = Color3.fromRGB(30, 140, 70),
+	error = C.Red,
+}
+
+function HUD.Toast(self: HUD, text: string, kind: string?)
+	self.ToastCount += 1
+	local toast = Kit.make("Frame", {
+		Size = UDim2.fromOffset(440, 44),
+		BackgroundColor3 = TOAST_COLORS[kind or "info"] or C.Sapphire,
+		LayoutOrder = self.ToastCount,
+		Parent = self.Toasts,
+	}, { Kit.corner(10), Kit.stroke(C.Gold, 1.5) })
+	Kit.label(text, { Size = UDim2.new(1, -20, 1, -10), Position = UDim2.fromOffset(10, 5), MaxTextSize = 20, Parent = toast })
+	Kit.pop(toast)
+	task.delay(3.5, function()
+		for _, d in toast:GetDescendants() do
+			if d:IsA("TextLabel") then
+				TweenService:Create(d, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+			elseif d:IsA("UIStroke") then
+				TweenService:Create(d, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+			end
+		end
+		TweenService:Create(toast, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+		task.wait(0.45)
+		toast:Destroy()
+	end)
+end
+
+return HUD
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">LeaderboardUI</string><ProtectedString name="Source"><![CDATA[-- Leaderboard window: global top players for Most Chips and Biggest Win.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+
+local C = Kit.Colors
+local SIZE = Config.Leaderboards.Size
+local MEDALS = { "🥇", "🥈", "🥉" }
+
+local LeaderboardUI = {}
+
+function LeaderboardUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "🏆 LEADERBOARDS", 560, 470, C.Gold)
+	local body = panel.Body
+	local tab = "Chips"
+	local data = nil
+	local tabButtons = {}
+
+	local list = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		Size = UDim2.new(1, 0, 1, -54),
+		Position = UDim2.fromOffset(0, 54),
+		Parent = body,
+	}, {
+		Kit.corner(12),
+		Kit.padding(8),
+		Kit.make("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+
+	local rows = {}
+	for i = 1, SIZE do
+		local row = Kit.make("Frame", {
+			BackgroundColor3 = if i % 2 == 0 then C.Panel else C.PanelLight,
+			Size = UDim2.new(1, 0, 1 / SIZE, -3),
+			LayoutOrder = i,
+			Parent = list,
+		}, { Kit.corner(6) })
+		local rank = Kit.label(MEDALS[i] or tostring(i), {
+			Size = UDim2.new(0, 40, 1, -4),
+			Position = UDim2.fromOffset(4, 2),
+			TextColor3 = C.Gold,
+			MaxTextSize = 20,
+			Parent = row,
+		})
+		local name = Kit.label("—", {
+			Size = UDim2.new(0.6, -50, 1, -4),
+			Position = UDim2.fromOffset(50, 2),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			MaxTextSize = 20,
+			Parent = row,
+		})
+		local value = Kit.label("", {
+			Size = UDim2.new(0.4, -12, 1, -4),
+			Position = UDim2.new(0.6, 0, 0, 2),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextColor3 = C.Gold,
+			MaxTextSize = 20,
+			Parent = row,
+		})
+		rows[i] = { Frame = row, Rank = rank, Name = name, Value = value }
+	end
+
+	local function render()
+		for key, btn in tabButtons do
+			Kit.setEnabled(btn, true)
+			btn.BackgroundTransparency = if key == tab then 0 else 0.55
+		end
+		local entries = data and data[tab] or {}
+		local me = Players.LocalPlayer.UserId
+		for i, row in rows do
+			local e = entries[i]
+			row.Name.Text = if e then e.Name else "—"
+			row.Value.Text = if e then "💎 " .. Util.FormatChips(e.Value) else ""
+			row.Name.TextColor3 = if e and e.UserId == me then Color3.fromRGB(120, 255, 140) else C.White
+		end
+	end
+
+	local function refresh()
+		local result = ctx.Remotes.GetState:InvokeServer("Leaderboards")
+		if result then
+			data = result
+			render()
+		end
+	end
+
+	for i, def in { { "Chips", "MOST CHIPS" }, { "BiggestWin", "BIGGEST WIN" } } do
+		tabButtons[def[1]] = Kit.button(def[2], if i == 1 then C.Sapphire else Color3.fromRGB(130, 50, 200), function()
+			tab = def[1]
+			render()
+		end, {
+			Size = UDim2.new(0.5, -6, 0, 42),
+			Position = UDim2.new((i - 1) * 0.5, (i - 1) * 6, 0, 0),
+			Font = Kit.TitleFont,
+			Parent = body,
+		})
+	end
+	render()
+
+	return {
+		Panel = panel,
+		Open = function()
+			task.spawn(refresh)
+		end,
+		Busy = function()
+			return false
+		end,
+	}
+end
+
+return LeaderboardUI
+]]></ProtectedString></Properties></Item>
+<Item class="LocalScript" referent="RBX23"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino client entry point: builds the UI and opens the right
+-- game window when the player uses a machine, table, kiosk or the cashier.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local CollectionService = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local remoteFolder = ReplicatedStorage:WaitForChild("Remotes")
+
+local Remotes = {}
+for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Notify", "RaceState", "RaceProgress" } do
+	Remotes[name] = remoteFolder:WaitForChild(name)
+end
+
+local Kit = require(script.Parent.UIKit)
+local HUD = require(script.Parent.HUD)
+local Sounds = require(script.Parent.Sounds)
+
+Sounds.Preload()
+Sounds.StartMusic()
+
+local gui = Kit.make("ScreenGui", {
+	Name = "SapphireCasinoUI",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = player:WaitForChild("PlayerGui"),
+})
+
+local hud = HUD.new(gui)
+local ctx = { Gui = gui, Remotes = Remotes, HUD = hud }
+
+Remotes.Notify.OnClientEvent:Connect(function(text, kind)
+	hud:Toast(text, kind)
+end)
+
+local games = {
+	Slots = require(script.Parent.SlotsUI).new(ctx),
+	Blackjack = require(script.Parent.BlackjackUI).new(ctx),
+	Roulette = require(script.Parent.RouletteUI).new(ctx),
+	Racing = require(script.Parent.RacingUI).new(ctx),
+	Cashier = require(script.Parent.CashierUI).new(ctx),
+	Leaderboard = require(script.Parent.LeaderboardUI).new(ctx),
+	Shop = require(script.Parent.ShopUI).new(ctx),
+}
+
+-- Window management: one game window at a time, closed by the X button,
+-- the Q key, or walking away from what opened it.
+local current = nil
+local sourcePart: BasePart? = nil
+
+local function close()
+	if current then
+		current.Panel.Frame.Visible = false
+		current = nil
+		sourcePart = nil
+	end
+end
+
+local function open(name: string, prompt: ProximityPrompt?)
+	local game_ = games[name]
+	if not game_ then
+		return
+	end
+	if current and current ~= game_ then
+		if current.Busy() then
+			return -- don't abandon a spin halfway
+		end
+		close()
+	end
+	current = game_
+	sourcePart = if prompt and prompt.Parent and prompt.Parent:IsA("BasePart") then prompt.Parent else nil
+	local model = if prompt then prompt:FindFirstAncestorOfClass("Model") else nil
+	game_.Open(model, prompt)
+	game_.Panel.Frame.Visible = true
+	Kit.pop(game_.Panel.Frame)
+end
+
+for _, g in games do
+	g.Panel.Close.Activated:Connect(function()
+		if current == g and not g.Busy() then
+			close()
+		end
+	end)
+end
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= player then
+		return
+	end
+	local name = prompt:GetAttribute("Game")
+	if name == "VIPBar" then
+		-- No window: just pour the drink
+		local ok, text = Remotes.ClaimBonus:InvokeServer("VIPDaily")
+		Sounds.Play(if ok then "Coins" else "Lose")
+		hud:Toast(text or "", if ok then "win" else "error")
+	elseif type(name) == "string" then
+		open(name, prompt)
+	end
+end)
+
+-- HUD buttons under the chip counter: leaderboards and mute
+Kit.button("🏆 LEADERBOARDS", Kit.Colors.Sapphire, function()
+	if current == games.Leaderboard then
+		close()
+	else
+		open("Leaderboard", nil)
+	end
+end, {
+	Size = UDim2.fromOffset(180, 36),
+	Position = UDim2.fromOffset(16, 94),
+	Parent = gui,
+})
+Kit.button("🛍 SHOP", Color3.fromRGB(130, 50, 200), function()
+	if current == games.Shop then
+		close()
+	else
+		open("Shop", nil)
+	end
+end, {
+	Size = UDim2.fromOffset(180, 36),
+	Position = UDim2.fromOffset(16, 136),
+	Parent = gui,
+})
+local muteButton
+muteButton = Kit.button("🔊", Kit.Colors.Sapphire, function()
+	Sounds.SetMuted(not Sounds.IsMuted())
+	muteButton.Text = if Sounds.IsMuted() then "🔇" else "🔊"
+end, {
+	Size = UDim2.fromOffset(52, 36),
+	Position = UDim2.fromOffset(204, 94),
+	Parent = gui,
+})
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.Q and current and not current.Busy() then
+		close()
+	end
+end)
+
+-- Close when the player walks away
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if current and sourcePart and root and not current.Busy() then
+			if (root.Position - sourcePart.Position).Magnitude > 20 then
+				close()
+			end
+		end
+	end
+end)
+
+-- Spin the big sapphires (client-side, so it's smooth and costs no network)
+local spinners: { [BasePart]: CFrame } = {}
+local function addSpinner(inst: Instance)
+	if inst:IsA("BasePart") then
+		spinners[inst] = inst.CFrame
+	end
+end
+for _, inst in CollectionService:GetTagged("Spinner") do
+	addSpinner(inst)
+end
+CollectionService:GetInstanceAddedSignal("Spinner"):Connect(addSpinner)
+CollectionService:GetInstanceRemovedSignal("Spinner"):Connect(function(inst)
+	spinners[inst :: BasePart] = nil
+end)
+
+local tilt = CFrame.Angles(math.rad(45), 0, math.rad(35))
+RunService.RenderStepped:Connect(function()
+	local t = os.clock()
+	for part, base in spinners do
+		part.CFrame = CFrame.new(base.Position + Vector3.new(0, math.sin(t * 1.5) * 0.6, 0)) * CFrame.Angles(0, t * 0.8, 0) * tilt
+	end
+end)
+
+hud:Toast("Welcome to Sapphire Casino! Visit the Cashier for free chips.", "info")
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">RacingUI</string><ProtectedString name="Source"><![CDATA[-- Electric Derby betting window: live odds, countdown, race progress and your bets.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+local RC = Config.Racing
+
+local RacingUI = {}
+
+function RacingUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "⚡ ELECTRIC DERBY ⚡", 600, 540, Color3.fromRGB(255, 220, 70))
+	local body = panel.Body
+	local selected = 1
+	local busy = false
+	local state = nil
+	local localEndsAt = 0
+
+	local status = Kit.label("Connecting to the track...", {
+		Size = UDim2.new(1, 0, 0, 32),
+		TextColor3 = Color3.fromRGB(255, 230, 80),
+		Font = Kit.TitleFont,
+		MaxTextSize = 28,
+		Parent = body,
+	})
+
+	local list = Kit.make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 6 * 46),
+		Position = UDim2.fromOffset(0, 40),
+		Parent = body,
+	}, {
+		Kit.make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+
+	type Row = { Button: TextButton, Name: TextLabel, Odds: TextLabel, Bar: Frame, Mine: TextLabel, Stroke: UIStroke }
+	local rows: { Row } = {}
+
+	local function highlight()
+		for i, row in rows do
+			row.Stroke.Thickness = if i == selected then 3 else 1
+			row.Stroke.Color = if i == selected then C.Gold else C.Sapphire
+		end
+	end
+
+	for i, horse in RC.Horses do
+		local btn = Kit.make("TextButton", {
+			Text = "",
+			AutoButtonColor = true,
+			BackgroundColor3 = C.SapphireDark,
+			Size = UDim2.new(1, 0, 0, 42),
+			LayoutOrder = i,
+			Parent = list,
+		}, { Kit.corner(8) })
+		local stroke = Kit.stroke(C.Sapphire, 1)
+		stroke.Parent = btn
+		Kit.make("Frame", {
+			BackgroundColor3 = horse.Color,
+			Size = UDim2.fromOffset(30, 30),
+			Position = UDim2.fromOffset(6, 6),
+			Parent = btn,
+		}, { Kit.corner(15) })
+		Kit.label(tostring(i), { Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(6, 6), MaxTextSize = 20, Parent = btn })
+		local name = Kit.label(horse.Name, {
+			Size = UDim2.fromOffset(170, 26),
+			Position = UDim2.fromOffset(44, 8),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			MaxTextSize = 20,
+			Parent = btn,
+		})
+		local odds = Kit.label("x-", {
+			Size = UDim2.fromOffset(70, 26),
+			Position = UDim2.fromOffset(216, 8),
+			TextColor3 = C.Gold,
+			MaxTextSize = 20,
+			Parent = btn,
+		})
+		local track = Kit.make("Frame", {
+			BackgroundColor3 = Color3.fromRGB(10, 14, 30),
+			Size = UDim2.fromOffset(160, 12),
+			Position = UDim2.fromOffset(294, 15),
+			Parent = btn,
+		}, { Kit.corner(6) })
+		local bar = Kit.make("Frame", {
+			BackgroundColor3 = horse.Color,
+			Size = UDim2.fromScale(0, 1),
+			Parent = track,
+		}, { Kit.corner(6) })
+		local mine = Kit.label("", {
+			Size = UDim2.new(1, -466, 0, 26),
+			Position = UDim2.fromOffset(462, 8),
+			TextColor3 = Color3.fromRGB(120, 255, 140),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			MaxTextSize = 18,
+			Parent = btn,
+		})
+		btn.Activated:Connect(function()
+			selected = i
+			highlight()
+		end)
+		rows[i] = { Button = btn, Name = name, Odds = odds, Bar = bar, Mine = mine, Stroke = stroke }
+	end
+	highlight()
+
+	local bet = Kit.betSelector(body, RC.MinBet, RC.MaxBet, 5, { Position = UDim2.fromOffset(0, 332) })
+
+	local betButton: TextButton
+	local info = Kit.label("", {
+		Size = UDim2.new(1, 0, 0, 44),
+		Position = UDim2.fromOffset(0, 386),
+		TextColor3 = C.SapphireLight,
+		TextWrapped = true,
+		MaxTextSize = 18,
+		Parent = body,
+	})
+
+	local function renderStatus()
+		if not state then
+			return
+		end
+		local t = math.max(0, math.ceil(localEndsAt - os.clock()))
+		if state.Phase == "Betting" then
+			status.Text = string.format("RACE %d · BETTING CLOSES IN %ds", state.RaceId, t)
+		elseif state.Phase == "Racing" then
+			status.Text = string.format("RACE %d · AND THEY'RE OFF!", state.RaceId)
+		else
+			local winner = state.Order and state.Horses[state.Order[1]]
+			status.Text = string.format("RACE %d · WINNER: %s", state.RaceId, if winner then winner.Name:upper() else "?")
+		end
+	end
+
+	local function render()
+		if not state then
+			return
+		end
+		local mineByHorse = {}
+		local myTotal = 0
+		for _, b in state.MyBets do
+			mineByHorse[b.Horse] = (mineByHorse[b.Horse] or 0) + b.Amount
+			myTotal += b.Amount
+		end
+		for i, row in rows do
+			local h = state.Horses[i]
+			if h then
+				row.Odds.Text = string.format("x%.1f", h.Odds)
+				local place = state.Order and table.find(state.Order, i)
+				row.Name.Text = (if place then "#" .. place .. "  " else "") .. h.Name
+			end
+			row.Mine.Text = if mineByHorse[i] then Util.FormatChips(mineByHorse[i]) else ""
+			if state.Phase == "Betting" then
+				row.Bar.Size = UDim2.fromScale(0, 1)
+			end
+		end
+		local betting = state.Phase == "Betting"
+		Kit.setEnabled(betButton, betting and not busy)
+		if betting then
+			info.Text = if myTotal > 0
+				then "Your bets this race: " .. Util.FormatChips(myTotal) .. " chips. Payout = bet × odds if your horse wins."
+				else "Pick a horse, choose your bet, and press PLACE BET. Watch the race on the track!"
+		elseif state.Phase == "Racing" then
+			info.Text = "Betting closed. Head to the rail and cheer them on!"
+		else
+			info.Text = "Next race opens for betting in a few seconds."
+		end
+		renderStatus()
+	end
+
+	local function placeBet()
+		if busy then
+			return
+		end
+		busy = true
+		Kit.setEnabled(betButton, false)
+		local res = ctx.Remotes.RaceBet:InvokeServer(selected, bet.Get())
+		busy = false
+		if res and res.ok then
+			Sounds.Play("Chip")
+			state = res.state
+			ctx.HUD:Toast(string.format("Bet %s on %s", Util.FormatChips(bet.Get()), RC.Horses[selected].Name), "info")
+		else
+			ctx.HUD:Toast(if res then res.message else "Bet failed", "error")
+		end
+		render()
+	end
+
+	betButton = Kit.button("PLACE BET", Color3.fromRGB(30, 140, 70), function()
+		task.spawn(placeBet)
+	end, {
+		Size = UDim2.fromOffset(200, 44),
+		Position = UDim2.new(1, -200, 0, 332),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+
+	-- Live updates from the server (kept even while the window is closed)
+	-- Race sounds come from the tote board, so you hear them louder near the track.
+	local function toteBoard(): BasePart?
+		local casino = workspace:FindFirstChild("SapphireCasino")
+		local derby = casino and casino:FindFirstChild("ElectricDerby")
+		return derby and derby:FindFirstChild("ToteBoard") :: BasePart?
+	end
+
+	ctx.Remotes.RaceState.OnClientEvent:Connect(function(newState)
+		local oldPhase = state and state.Phase
+		if oldPhase and oldPhase ~= newState.Phase then
+			if newState.Phase == "Racing" then
+				-- Three-beep start
+				for i = 0, 2 do
+					task.delay(i * 0.45, Sounds.PlayAt, "RaceStart", toteBoard(), 220)
+				end
+			elseif newState.Phase == "Results" then
+				Sounds.PlayAt("RaceFinish", toteBoard(), 220)
+			end
+		end
+		state = newState
+		localEndsAt = os.clock() + newState.TimeLeft
+		render()
+	end)
+	ctx.Remotes.RaceProgress.OnClientEvent:Connect(function(progress)
+		for i, row in rows do
+			row.Bar.Size = UDim2.fromScale(progress[i] or 0, 1)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			if panel.Frame.Visible then
+				renderStatus()
+			end
+		end
+	end)
+
+	return {
+		Panel = panel,
+		Open = function()
+			task.spawn(function()
+				local s = ctx.Remotes.GetState:InvokeServer("Race")
+				if s then
+					state = s
+					localEndsAt = os.clock() + s.TimeLeft
+					render()
+				end
+			end)
+		end,
+		Busy = function()
+			return false
+		end,
+	}
+end
+
+return RacingUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">RouletteUI</string><ProtectedString name="Source"><![CDATA[-- Roulette window: a clickable betting layout, chip picker, spin and history.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+local RC = Config.Roulette
+
+local CHIPS = { 1, 5, 10, 50, 100 }
+local CHIP_COLORS = {
+	C.White,
+	C.Red,
+	C.Sapphire,
+	Color3.fromRGB(130, 50, 200),
+	C.Gold,
+}
+
+local RouletteUI = {}
+
+local function colorFor(n: number): Color3
+	local name = Util.RouletteColor(n)
+	return if name == "Red" then C.Red elseif name == "Black" then C.Black else Color3.fromRGB(20, 130, 60)
+end
+
+function RouletteUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "ROULETTE · SINGLE ZERO", 760, 560, C.Gold)
+	local body = panel.Body
+	local tableModel: Instance? = nil
+	local spinning = false
+
+	type Bet = { Kind: string, Value: number?, Amount: number }
+	local bets: { [string]: Bet } = {}
+	local cells: { [string]: TextButton } = {}
+	local history: { string } = {}
+	local chipIndex = 1
+
+	local totalLabel: TextLabel
+
+	local function total(): number
+		local sum = 0
+		for _, b in bets do
+			sum += b.Amount
+		end
+		return sum
+	end
+
+	local function refreshBadges()
+		for key, cell in cells do
+			local badge = cell:FindFirstChild("Badge") :: TextLabel
+			local b = bets[key]
+			badge.Visible = b ~= nil
+			if b then
+				badge.Text = if b.Amount >= 1000 then string.format("%gk", math.floor(b.Amount / 100) / 10) else tostring(b.Amount)
+			end
+		end
+		totalLabel.Text = "TOTAL BET: " .. Util.FormatChips(total())
+	end
+
+	local function addBet(key: string, kind: string, value: number?)
+		if spinning then
+			return
+		end
+		local chip = CHIPS[chipIndex]
+		if total() + chip > RC.MaxTotalBet then
+			ctx.HUD:Toast("Table limit is " .. Util.FormatChips(RC.MaxTotalBet) .. " per spin", "error")
+			return
+		end
+		local b = bets[key]
+		if b then
+			b.Amount += chip
+		else
+			bets[key] = { Kind = kind, Value = value, Amount = chip }
+		end
+		Sounds.Play("Chip")
+		refreshBadges()
+	end
+
+	-- Betting layout --------------------------------------------------------
+	local board = Kit.make("Frame", {
+		BackgroundColor3 = C.Felt,
+		Size = UDim2.fromOffset(728, 222),
+		Parent = body,
+	}, { Kit.corner(12), Kit.stroke(Color3.fromRGB(90, 50, 25), 4) })
+
+	local W, H, GAP = 46, 42, 2
+	local LEFT, TOP = 14, 8
+
+	local function cell(key: string, kind: string, value: number?, text: string, color: Color3, x: number, y: number, w: number, h: number)
+		local btn = Kit.button(text, color, function()
+			addBet(key, kind, value)
+		end, {
+			Size = UDim2.fromOffset(w - GAP, h - GAP),
+			Position = UDim2.fromOffset(x, y),
+			Silent = true, -- placing a chip has its own sound
+			Parent = board,
+		})
+		Kit.make("TextLabel", {
+			Name = "Badge",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 4, 0, -6),
+			Size = UDim2.fromOffset(30, 18),
+			BackgroundColor3 = C.Gold,
+			TextColor3 = C.Black,
+			Font = Kit.Font,
+			TextScaled = true,
+			Visible = false,
+			ZIndex = 3,
+			Parent = btn,
+		}, { Kit.corner(9) })
+		cells[key] = btn
+	end
+
+	cell("Straight:0", "Straight", 0, "0", colorFor(0), LEFT, TOP, W, H * 3)
+	for c = 0, 11 do
+		for r = 0, 2 do
+			local n = 3 * (c + 1) - r
+			cell("Straight:" .. n, "Straight", n, tostring(n), colorFor(n), LEFT + W + c * W, TOP + r * H, W, H)
+		end
+	end
+	for r = 0, 2 do
+		local col = 3 - r
+		cell("Column:" .. col, "Column", col, "2:1", Color3.fromRGB(20, 100, 60), LEFT + W * 13, TOP + r * H, 60, H)
+	end
+	local dozenNames = { "1st 12", "2nd 12", "3rd 12" }
+	for d = 1, 3 do
+		cell("Dozen:" .. d, "Dozen", d, dozenNames[d], Color3.fromRGB(20, 100, 60), LEFT + W + (d - 1) * W * 4, TOP + H * 3 + 4, W * 4, 40)
+	end
+	local outside = {
+		{ "Low", "1-18", Color3.fromRGB(20, 100, 60) },
+		{ "Even", "EVEN", Color3.fromRGB(20, 100, 60) },
+		{ "Red", "RED", C.Red },
+		{ "Black", "BLACK", C.Black },
+		{ "Odd", "ODD", Color3.fromRGB(20, 100, 60) },
+		{ "High", "19-36", Color3.fromRGB(20, 100, 60) },
+	}
+	for i, o in outside do
+		cell(o[1], o[1], nil, o[2], o[3], LEFT + W + (i - 1) * W * 2, TOP + H * 3 + 46, W * 2, 40)
+	end
+
+	-- Chips and controls ------------------------------------------------------
+	local chipButtons = {}
+	local function selectChip(i: number)
+		chipIndex = i
+		for j, b in chipButtons do
+			local stroke = b:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				stroke.Thickness = if j == i then 4 else 1.5
+				stroke.Transparency = if j == i then 0 else 0.7
+				stroke.Color = if j == i then C.Gold else Color3.new(1, 1, 1)
+			end
+		end
+	end
+	for i, value in CHIPS do
+		local b = Kit.button(tostring(value), CHIP_COLORS[i], function()
+			selectChip(i)
+		end, {
+			Size = UDim2.fromOffset(50, 50),
+			Position = UDim2.fromOffset((i - 1) * 58, 234),
+			TextColor3 = if i == 1 or i == 5 then C.Black else C.White,
+			Parent = body,
+		})
+		b:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+		chipButtons[i] = b
+	end
+	selectChip(chipIndex)
+
+	totalLabel = Kit.label("TOTAL BET: 0", {
+		Size = UDim2.fromOffset(220, 24),
+		Position = UDim2.fromOffset(0, 292),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.Gold,
+		MaxTextSize = 20,
+		Parent = body,
+	})
+
+	Kit.button("CLEAR", Color3.fromRGB(90, 90, 110), function()
+		if not spinning then
+			table.clear(bets)
+			refreshBadges()
+		end
+	end, { Size = UDim2.fromOffset(110, 46), Position = UDim2.fromOffset(318, 236), Parent = body })
+
+	-- Result display
+	local resultCircle = Kit.label("-", {
+		BackgroundTransparency = 0,
+		BackgroundColor3 = C.SapphireDark,
+		Size = UDim2.fromOffset(84, 84),
+		Position = UDim2.fromOffset(0, 330),
+		Font = Kit.TitleFont,
+		MaxTextSize = 44,
+		Parent = body,
+	})
+	Kit.corner(42).Parent = resultCircle
+	Kit.stroke(C.Gold, 3).Parent = resultCircle
+
+	local resultText = Kit.label("Click the table to place chips, then SPIN.", {
+		Size = UDim2.new(1, -100, 0, 32),
+		Position = UDim2.fromOffset(100, 334),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		MaxTextSize = 22,
+		Parent = body,
+	})
+	local historyLabel = Kit.label("History: ", {
+		Size = UDim2.new(1, -100, 0, 24),
+		Position = UDim2.fromOffset(100, 376),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.SapphireLight,
+		RichText = true,
+		MaxTextSize = 18,
+		Parent = body,
+	})
+
+	local spinButton: TextButton
+	local function spin()
+		if spinning then
+			return
+		end
+		local list = {}
+		for _, b in bets do
+			table.insert(list, { Kind = b.Kind, Value = b.Value, Amount = b.Amount })
+		end
+		if #list == 0 then
+			ctx.HUD:Toast("Place a bet first", "error")
+			return
+		end
+		spinning = true
+		Kit.setEnabled(spinButton, false)
+		ctx.HUD:Freeze()
+		resultText.Text = "No more bets!"
+		resultText.TextColor3 = C.White
+
+		local res
+		local done = false
+		task.spawn(function()
+			res = ctx.Remotes.RouletteSpin:InvokeServer(list, tableModel)
+			done = true
+		end)
+		local start = os.clock()
+		while not done or (res and res.ok and os.clock() - start < 2.6) do
+			local n = math.random(0, 36)
+			resultCircle.Text = tostring(n)
+			resultCircle.BackgroundColor3 = colorFor(n)
+			Sounds.Play("BallTick")
+			task.wait(0.05 + (os.clock() - start) * 0.05)
+		end
+
+		spinning = false
+		Kit.setEnabled(spinButton, true)
+		ctx.HUD:Unfreeze()
+
+		if not (res and res.ok) then
+			resultCircle.Text = "-"
+			resultCircle.BackgroundColor3 = C.SapphireDark
+			resultText.TextColor3 = C.Red
+			resultText.Text = if res then res.message else "Something went wrong"
+			return
+		end
+
+		resultCircle.Text = tostring(res.number)
+		resultCircle.BackgroundColor3 = colorFor(res.number)
+		Kit.pop(resultCircle)
+		if res.payout > 0 then
+			Sounds.Play(if res.payout >= res.staked * 10 then "BigWin" else "Win")
+			resultText.TextColor3 = C.Gold
+			resultText.Text = string.format("%d %s!  You win %s", res.number, res.color:upper(), Util.FormatChips(res.payout))
+		else
+			Sounds.Play("Lose")
+			resultText.TextColor3 = Color3.fromRGB(255, 140, 140)
+			resultText.Text = string.format("%d %s. House wins this one.", res.number, res.color:upper())
+		end
+
+		local hex = if res.color == "Red" then "#ff5060" elseif res.color == "Black" then "#cccccc" else "#40e080"
+		table.insert(history, 1, string.format('<font color="%s">%d</font>', hex, res.number))
+		if #history > 12 then
+			table.remove(history)
+		end
+		historyLabel.Text = "History: " .. table.concat(history, "  ")
+	end
+
+	spinButton = Kit.button("SPIN", C.Red, function()
+		task.spawn(spin)
+	end, {
+		Size = UDim2.fromOffset(160, 46),
+		Position = UDim2.new(1, -160, 0, 236),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+
+	Kit.label("Straight up 35:1 · Dozens & columns 2:1 · Red/Black, Odd/Even, 1-18/19-36 1:1 · Zero loses outside bets", {
+		Size = UDim2.new(1, 0, 0, 20),
+		Position = UDim2.fromOffset(0, 430),
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 14,
+		Parent = body,
+	})
+
+	refreshBadges()
+
+	return {
+		Panel = panel,
+		Open = function(source: Instance?)
+			tableModel = source
+		end,
+		Busy = function()
+			return spinning
+		end,
+	}
+end
+
+return RouletteUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">ShopUI</string><ProtectedString name="Source"><![CDATA[-- Sapphire Boutique window: browse titles, trails and auras, buy them with
+-- chips and equip / unequip what you own.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+local SHOP = Config.Shop
+
+local TAB_LABELS = { Title = "🏷 TITLES", Trail = "✨ TRAILS", Aura = "🔥 AURAS", Pass = "⭐ VIP" }
+local DEFAULT_MESSAGE = "Spend your chips on style. Everything here is cosmetic."
+local AURA_ICONS = { Sparkles = "✨", Glow = "💡", Smoke = "🌫", Fire = "🔥", Royal = "👑" }
+
+local ShopUI = {}
+
+function ShopUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "🛍 SAPPHIRE BOUTIQUE", 700, 540, C.SapphireLight)
+	local body = panel.Body
+	local tab = SHOP.Categories[1]
+	local owned: { [string]: boolean } = {}
+	local equipped: { [string]: string } = {}
+	local busy = false
+	local tabButtons = {}
+
+	local grid = Kit.make("ScrollingFrame", {
+		BackgroundColor3 = C.SapphireDark,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 1, -96),
+		Position = UDim2.fromOffset(0, 54),
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = C.SapphireLight,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Parent = body,
+	}, {
+		Kit.corner(12),
+		Kit.padding(10),
+		Kit.make("UIGridLayout", {
+			CellSize = UDim2.fromOffset(200, 168),
+			CellPadding = UDim2.fromOffset(10, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	local message = Kit.label(DEFAULT_MESSAGE, {
+		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.new(0, 0, 1, -34),
+		TextColor3 = C.SapphireLight,
+		MaxTextSize = 18,
+		Parent = body,
+	})
+
+	local render -- forward declaration
+
+	-- The footer explains the current tab (passes show their description).
+	local function tabMessage()
+		message.TextColor3 = C.SapphireLight
+		message.Text = DEFAULT_MESSAGE
+		for _, item in SHOP.Items do
+			if item.Category == tab and item.Description then
+				message.Text = item.Description
+				break
+			end
+		end
+	end
+
+	local function apply(result)
+		if result and result.ok then
+			owned = result.owned or owned
+			equipped = result.equipped or equipped
+			if result.message then
+				message.TextColor3 = C.Gold
+				message.Text = result.message
+			end
+		else
+			message.TextColor3 = Color3.fromRGB(255, 140, 140)
+			message.Text = if result then result.message else "Something went wrong"
+			Sounds.Play("Lose")
+		end
+		render()
+	end
+
+	local function call(action: string, arg: any)
+		if busy then
+			return
+		end
+		busy = true
+		local result = ctx.Remotes.Shop:InvokeServer(action, arg)
+		busy = false
+		if action == "Buy" and result and result.ok then
+			Sounds.Play("Coins")
+			ctx.HUD:Toast(result.message, "win")
+		end
+		apply(result)
+	end
+
+	-- A little picture of the item at the top of its card.
+	local function preview(item, parent: Instance)
+		local box = Kit.make("Frame", {
+			BackgroundColor3 = C.Black,
+			Size = UDim2.new(1, 0, 0, 56),
+			Position = UDim2.fromOffset(0, 26),
+			Parent = parent,
+		}, { Kit.corner(8) })
+		if item.Category == "Title" then
+			local label = Kit.label(item.Text, {
+				Size = UDim2.new(1, -10, 1, -10),
+				Position = UDim2.fromOffset(5, 5),
+				TextColor3 = item.Color,
+				Font = Kit.TitleFont,
+				MaxTextSize = 24,
+				Parent = box,
+			})
+			Kit.make("UIStroke", { Thickness = 1.5, Parent = label })
+		elseif item.Category == "Trail" then
+			local bar = Kit.make("Frame", {
+				BackgroundColor3 = C.White,
+				Size = UDim2.new(1, -24, 0, 18),
+				Position = UDim2.new(0, 12, 0.5, -9),
+				Parent = box,
+			}, { Kit.corner(9) })
+			Kit.make("UIGradient", {
+				Color = item.Colors,
+				Transparency = NumberSequence.new(0, 0.7),
+				Parent = bar,
+			})
+		elseif item.Category == "Pass" then
+			box.BackgroundColor3 = Color3.fromRGB(25, 18, 5)
+			Kit.stroke(C.Gold, 2).Parent = box
+			Kit.label("⭐ VIP ⭐", {
+				Size = UDim2.new(1, -10, 1, -10),
+				Position = UDim2.fromOffset(5, 5),
+				TextColor3 = C.Gold,
+				Font = Kit.TitleFont,
+				MaxTextSize = 30,
+				Parent = box,
+			})
+		else
+			local orb = Kit.make("Frame", {
+				BackgroundColor3 = item.Color,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(44, 44),
+				Parent = box,
+			}, { Kit.corner(22), Kit.stroke(Color3.new(1, 1, 1), 2) })
+			Kit.label(AURA_ICONS[item.Effect] or "✨", { Size = UDim2.fromScale(1, 1), MaxTextSize = 26, Parent = orb })
+		end
+	end
+
+	local function card(item, order: number)
+		local isOwned = owned[item.Id] == true
+		local isEquipped = equipped[item.Category] == item.Id
+		local chips = Players.LocalPlayer:GetAttribute("Chips") or 0
+
+		local frame = Kit.make("Frame", {
+			BackgroundColor3 = C.Panel,
+			LayoutOrder = order,
+			Parent = grid,
+		}, {
+			Kit.corner(10),
+			Kit.stroke(if isEquipped then C.Gold elseif isOwned then C.SapphireLight else C.PanelLight, if isEquipped then 3 else 1.5),
+			Kit.padding(8),
+		})
+		Kit.label(item.Name, { Size = UDim2.new(1, 0, 0, 22), MaxTextSize = 18, Parent = frame })
+		preview(item, frame)
+		Kit.label(if isOwned then "OWNED" else "💎 " .. Util.FormatChips(item.Price), {
+			Size = UDim2.new(1, 0, 0, 20),
+			Position = UDim2.fromOffset(0, 86),
+			TextColor3 = if isOwned then Color3.fromRGB(120, 255, 140) elseif chips >= item.Price then C.Gold else Color3.fromRGB(170, 170, 190),
+			MaxTextSize = 17,
+			Parent = frame,
+		})
+
+		local text, color, action, arg
+		if item.Category == "Pass" and isOwned then
+			text, color, action = "ACTIVE ✓", C.Gold, nil
+		elseif isEquipped then
+			text, color, action, arg = "EQUIPPED ✓", C.Gold, "Unequip", item.Category
+		elseif isOwned then
+			text, color, action, arg = "EQUIP", C.Sapphire, "Equip", item.Id
+		else
+			text = "BUY"
+			color = if chips >= item.Price then Color3.fromRGB(30, 140, 70) else Color3.fromRGB(80, 80, 100)
+			action, arg = "Buy", item.Id
+		end
+		Kit.button(text, color, function()
+			if action then
+				task.spawn(call, action, arg)
+			else
+				message.TextColor3 = C.Gold
+				message.Text = "You're a VIP! Head through the gold door behind the table games."
+			end
+		end, {
+			Size = UDim2.new(1, 0, 0, 36),
+			Position = UDim2.fromOffset(0, 112),
+			TextColor3 = if isEquipped or (item.Category == "Pass" and isOwned) then C.Black else C.White,
+			Font = Kit.TitleFont,
+			Parent = frame,
+		})
+	end
+
+	render = function()
+		for key, btn in tabButtons do
+			btn.BackgroundTransparency = if key == tab then 0 else 0.55
+		end
+		for _, child in grid:GetChildren() do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+		local order = 0
+		for _, item in SHOP.Items do
+			if item.Category == tab then
+				order += 1
+				card(item, order)
+			end
+		end
+	end
+
+	for i, category in SHOP.Categories do
+		local count = #SHOP.Categories
+		tabButtons[category] = Kit.button(TAB_LABELS[category] or category, C.Sapphire, function()
+			tab = category
+			tabMessage()
+			render()
+		end, {
+			Size = UDim2.new(1 / count, -6, 0, 42),
+			Position = UDim2.new((i - 1) / count, 3, 0, 0),
+			Font = Kit.TitleFont,
+			Parent = body,
+		})
+	end
+	render()
+
+	-- Prices turn gold / grey as your balance changes
+	Players.LocalPlayer:GetAttributeChangedSignal("Chips"):Connect(function()
+		if panel.Frame.Visible and not busy then
+			render()
+		end
+	end)
+
+	return {
+		Panel = panel,
+		Open = function(_source: Instance?, prompt: ProximityPrompt?)
+			local wanted = prompt and prompt:GetAttribute("Tab")
+			if type(wanted) == "string" and table.find(SHOP.Categories, wanted) then
+				tab = wanted -- e.g. the bouncer opens straight onto the VIP pass
+			end
+			tabMessage()
+			task.spawn(call, "List")
+		end,
+		Busy = function()
+			return busy
+		end,
+	}
+end
+
+return ShopUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">SlotsUI</string><ProtectedString name="Source"><![CDATA[-- Slot machine window: spinning reels, bet selector, paytable.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+local SC = Config.Slots
+
+local SlotsUI = {}
+
+function SlotsUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "💎 SAPPHIRE 7s 💎", 520, 470, C.SapphireLight)
+	local body = panel.Body
+	local machine: Instance? = nil
+	local spinning = false
+
+	local icons = {}
+	for _, s in SC.Symbols do
+		table.insert(icons, s.Icon)
+	end
+
+	-- Reels
+	local reelBox = Kit.make("Frame", {
+		BackgroundColor3 = C.Black,
+		Size = UDim2.new(1, 0, 0, 150),
+		Parent = body,
+	}, { Kit.corner(12), Kit.stroke(C.Gold, 3) })
+	local reels: { TextLabel } = {}
+	for i = 1, 3 do
+		local reel = Kit.label("7", {
+			BackgroundTransparency = 0,
+			BackgroundColor3 = C.White,
+			TextColor3 = C.Red,
+			Font = Kit.TitleFont,
+			Size = UDim2.new(1 / 3, -16, 1, -20),
+			Position = UDim2.new((i - 1) / 3, 8, 0, 10),
+			MaxTextSize = 90,
+			Parent = reelBox,
+		})
+		Kit.corner(10).Parent = reel
+		reels[i] = reel
+	end
+
+	local result = Kit.label("Pick your bet and spin!", {
+		Size = UDim2.new(1, 0, 0, 34),
+		Position = UDim2.fromOffset(0, 160),
+		TextColor3 = C.White,
+		MaxTextSize = 26,
+		Parent = body,
+	})
+
+	local bet = Kit.betSelector(body, SC.MinBet, SC.MaxBet, 5, {
+		Position = UDim2.fromOffset(0, 204),
+	})
+
+	local spinButton: TextButton
+
+	local function finish(res)
+		spinning = false
+		Kit.setEnabled(spinButton, true)
+		ctx.HUD:Unfreeze()
+		if res and res.ok then
+			if res.payout > 0 then
+				result.TextColor3 = C.Gold
+				result.Text = string.format("%s  WIN %s!", res.label or "", Util.FormatChips(res.payout))
+				Sounds.Play(if res.payout >= res.bet * 20 then "BigWin" else "Win")
+				if res.jackpot then
+					ctx.HUD:Toast("💎💎💎 SAPPHIRE JACKPOT! +" .. Util.FormatChips(res.payout), "win")
+				end
+			else
+				result.TextColor3 = C.White
+				result.Text = "No win. Spin again!"
+				Sounds.Play("Lose")
+			end
+		end
+	end
+
+	local function spin()
+		if spinning then
+			return
+		end
+		spinning = true
+		Kit.setEnabled(spinButton, false)
+		result.Text = "Spinning..."
+		result.TextColor3 = C.SapphireLight
+		ctx.HUD:Freeze()
+
+		local res = nil
+		local gotResult = false
+		task.spawn(function()
+			res = ctx.Remotes.SlotsSpin:InvokeServer(bet.Get(), machine)
+			gotResult = true
+		end)
+
+		-- Spin all reels, then stop them one at a time once the server has answered.
+		local start = os.clock()
+		local stopAt = { 0.8, 1.15, 1.5 }
+		local stopped = { false, false, false }
+		local lastTick = 0
+		while not (stopped[1] and stopped[2] and stopped[3]) do
+			local t = os.clock() - start
+			for i = 1, 3 do
+				if not stopped[i] then
+					if gotResult and t >= stopAt[i] then
+						stopped[i] = true
+						if res and res.ok then
+							reels[i].Text = res.icons[i]
+							Kit.pop(reels[i])
+							Sounds.Play("ReelStop")
+						end
+					else
+						reels[i].Text = icons[math.random(1, #icons)]
+					end
+				end
+			end
+			if gotResult and not (res and res.ok) then
+				break
+			end
+			if t - lastTick > 0.12 then
+				lastTick = t
+				Sounds.Play("ReelTick")
+			end
+			task.wait(0.06)
+		end
+
+		if not (res and res.ok) then
+			result.TextColor3 = C.Red
+			result.Text = if res then res.message else "Something went wrong"
+		end
+		finish(res)
+	end
+
+	spinButton = Kit.button("SPIN", C.Red, function()
+		task.spawn(spin)
+	end, {
+		Size = UDim2.fromOffset(200, 44),
+		Position = UDim2.new(1, -200, 0, 204),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+
+	-- Paytable
+	local pay = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		Size = UDim2.new(1, 0, 0, 130),
+		Position = UDim2.fromOffset(0, 262),
+		Parent = body,
+	}, {
+		Kit.corner(10),
+		Kit.padding(8),
+		Kit.make("UIGridLayout", {
+			CellSize = UDim2.new(0.5, -4, 0, 18),
+			CellPadding = UDim2.fromOffset(8, 2),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for i = #SC.Symbols, 1, -1 do
+		local s = SC.Symbols[i]
+		local text = string.format("%s %s %s  pays %dx", s.Icon, s.Icon, s.Icon, s.Three)
+		Kit.label(text, { LayoutOrder = #SC.Symbols - i, TextXAlignment = Enum.TextXAlignment.Left, MaxTextSize = 16, Parent = pay })
+		if s.Pair then
+			Kit.label(string.format("Any two %s  pays %dx", s.Icon, s.Pair), {
+				LayoutOrder = 100 + #SC.Symbols - i,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextColor3 = C.SapphireLight,
+				MaxTextSize = 16,
+				Parent = pay,
+			})
+		end
+	end
+
+	return {
+		Panel = panel,
+		Open = function(source: Instance?)
+			machine = source
+			local vip = source ~= nil and source:GetAttribute("VIP") == true
+			panel.SetTitle(if vip then "💎 DIAMOND VIP SLOTS 💎" else "💎 SAPPHIRE 7s 💎")
+			bet.SetMax(if vip then Config.VIP.SlotsMaxBet else SC.MaxBet)
+		end,
+		Busy = function()
+			return spinning
+		end,
+	}
+end
+
+return SlotsUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Plays the casino's sound effects (all on the client, so each player only
+-- hears their own game, plus the race at the track). IDs live in Config.Sounds.
+local ContentProvider = game:GetService("ContentProvider")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local Sounds = {}
+
+local muted = false
+local music: Sound? = nil
+local rng = Random.new()
+
+local function make(name: string, speed: number?): Sound?
+	local def = Config.Sounds[name]
+	if not def or def.Id == "" then
+		return nil
+	end
+	local s = Instance.new("Sound")
+	s.Name = name
+	s.SoundId = def.Id
+	s.Volume = def.Volume or 0.5
+	-- A little random pitch keeps repeated sounds from feeling robotic
+	s.PlaybackSpeed = (speed or def.Speed or 1) * rng:NextNumber(0.96, 1.04)
+	return s
+end
+
+local function playAndClean(s: Sound)
+	s:Play()
+	s.Ended:Once(function()
+		s:Destroy()
+	end)
+	task.delay(10, function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+end
+
+-- Play a sound for this player only. `speed` overrides the configured pitch.
+function Sounds.Play(name: string, speed: number?)
+	if muted then
+		return
+	end
+	local s = make(name, speed)
+	if s then
+		s.Parent = SoundService
+		playAndClean(s)
+	end
+end
+
+-- Play a 3D sound from a part: louder the closer you are.
+function Sounds.PlayAt(name: string, part: BasePart?, maxDistance: number?)
+	if muted or not part then
+		return
+	end
+	local s = make(name)
+	if s then
+		s.RollOffMode = Enum.RollOffMode.InverseTapered
+		s.RollOffMinDistance = 20
+		s.RollOffMaxDistance = maxDistance or 160
+		s.Parent = part
+		playAndClean(s)
+	end
+end
+
+function Sounds.StartMusic()
+	local def = Config.Sounds.Music
+	if not def or def.Id == "" or music then
+		return
+	end
+	local s = Instance.new("Sound")
+	s.Name = "CasinoMusic"
+	s.SoundId = def.Id
+	s.Volume = def.Volume or 0.2
+	s.Looped = true
+	s.Parent = SoundService
+	music = s
+	if not muted then
+		s:Play()
+	end
+end
+
+function Sounds.SetMuted(value: boolean)
+	muted = value
+	if music then
+		if muted then
+			music:Pause()
+		else
+			music:Resume()
+		end
+	end
+end
+
+function Sounds.IsMuted(): boolean
+	return muted
+end
+
+-- Load every sound up front so the first spin isn't silent.
+function Sounds.Preload()
+	local list = {}
+	for _, def in Config.Sounds do
+		if def.Id ~= "" then
+			local s = Instance.new("Sound")
+			s.SoundId = def.Id
+			table.insert(list, s)
+		end
+	end
+	task.spawn(function()
+		pcall(function()
+			ContentProvider:PreloadAsync(list)
+		end)
+		for _, s in list do
+			s:Destroy()
+		end
+	end)
+end
+
+return Sounds
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">UIKit</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the casino's UI in code.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Config.Colors
+local Kit = {}
+
+Kit.Colors = C
+Kit.Font = Enum.Font.GothamBold
+Kit.TitleFont = Enum.Font.FredokaOne
+
+-- make("Frame", { Size = ..., Parent = ... }, { child, child })
+function Kit.make(className: string, props: { [string]: any }?, children: { Instance }?): any
+	local inst = Instance.new(className)
+	local parent = nil
+	for k, v in props or {} do
+		if k == "Parent" then
+			parent = v
+		else
+			(inst :: any)[k] = v
+		end
+	end
+	for _, child in children or {} do
+		child.Parent = inst
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+function Kit.corner(radius: number?): UICorner
+	return Kit.make("UICorner", { CornerRadius = UDim.new(0, radius or 10) })
+end
+
+function Kit.stroke(color: Color3?, thickness: number?): UIStroke
+	return Kit.make("UIStroke", {
+		Color = color or C.SapphireLight,
+		Thickness = thickness or 2,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+function Kit.padding(px: number): UIPadding
+	local u = UDim.new(0, px)
+	return Kit.make("UIPadding", { PaddingLeft = u, PaddingRight = u, PaddingTop = u, PaddingBottom = u })
+end
+
+function Kit.label(text: string, props: { [string]: any }?): TextLabel
+	local base = {
+		BackgroundTransparency = 1,
+		Text = text,
+		Font = Kit.Font,
+		TextColor3 = C.White,
+		TextScaled = true,
+		Size = UDim2.new(1, 0, 0, 24),
+	}
+	for k, v in props or {} do
+		base[k] = v
+	end
+	local maxText = base.MaxTextSize or 28 -- not a TextLabel property, so take it out
+	base.MaxTextSize = nil
+	local label = Kit.make("TextLabel", base)
+	Kit.make("UITextSizeConstraint", { MaxTextSize = maxText, Parent = label })
+	return label
+end
+
+function Kit.button(text: string, color: Color3, onClick: () -> (), props: { [string]: any }?): TextButton
+	local base = {
+		BackgroundColor3 = color,
+		Text = text,
+		Font = Kit.Font,
+		TextColor3 = C.White,
+		TextScaled = true,
+		AutoButtonColor = false,
+		Size = UDim2.new(0, 120, 0, 40),
+	}
+	for k, v in props or {} do
+		base[k] = v
+	end
+	local silent = base.Silent -- not a TextButton property: true = no click sound
+	base.Silent = nil
+	local btn = Kit.make("TextButton", base, { Kit.corner(8), Kit.padding(6) })
+	Kit.make("UITextSizeConstraint", { MaxTextSize = 22, Parent = btn })
+	local stroke = Kit.stroke(Color3.new(1, 1, 1), 1.5)
+	stroke.Transparency = 0.7
+	stroke.Parent = btn
+
+	local baseColor = color
+	btn.MouseEnter:Connect(function()
+		if btn.Active then
+			TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = baseColor:Lerp(Color3.new(1, 1, 1), 0.2) }):Play()
+		end
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = baseColor }):Play()
+	end)
+	btn.Activated:Connect(function()
+		if btn.Active then
+			if not silent then
+				Sounds.Play("Click")
+			end
+			onClick()
+		end
+	end)
+	return btn
+end
+
+-- Grey a button out and ignore clicks while disabled.
+function Kit.setEnabled(btn: GuiButton, enabled: boolean)
+	btn.Active = enabled
+	btn.AutoButtonColor = false
+	btn.BackgroundTransparency = if enabled then 0 else 0.6
+	if btn:IsA("TextButton") then
+		btn.TextTransparency = if enabled then 0 else 0.5
+	end
+end
+
+export type Panel = {
+	Frame: Frame,
+	Body: Frame,
+	Close: TextButton,
+	SetTitle: (string) -> (),
+}
+
+-- A centred window with a title bar and a close button. It scales to fit small screens.
+function Kit.panel(parent: Instance, title: string, width: number, height: number, accent: Color3?): Panel
+	local frame = Kit.make("Frame", {
+		Name = title,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(width, height),
+		BackgroundColor3 = C.Panel,
+		Visible = false,
+		Parent = parent,
+	}, { Kit.corner(16), Kit.stroke(accent or C.Gold, 3) })
+	Kit.make("UIGradient", {
+		Color = ColorSequence.new(C.PanelLight, C.Panel),
+		Rotation = 90,
+		Parent = frame,
+	})
+
+	local scale = Kit.make("UIScale", { Parent = frame })
+	local function fit()
+		local camera = Workspace.CurrentCamera
+		if camera then
+			local vp = camera.ViewportSize
+			local fitScale = math.clamp(math.min(vp.X / (width + 30), vp.Y / (height + 60)), 0.45, 1.25)
+			scale.Scale = fitScale
+			scale:SetAttribute("Target", fitScale)
+		end
+	end
+	fit()
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
+
+	local titleLabel = Kit.label(title, {
+		Font = Kit.TitleFont,
+		TextColor3 = accent or C.Gold,
+		Size = UDim2.new(1, -100, 0, 40),
+		Position = UDim2.fromOffset(50, 8),
+		MaxTextSize = 34,
+		Parent = frame,
+	})
+
+	local close = Kit.button("X", C.Red, function() end, {
+		Size = UDim2.fromOffset(36, 36),
+		Position = UDim2.new(1, -46, 0, 10),
+		Parent = frame,
+	})
+
+	local body = Kit.make("Frame", {
+		Name = "Body",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, 56),
+		Size = UDim2.new(1, -32, 1, -72),
+		Parent = frame,
+	})
+
+	return {
+		Frame = frame,
+		Body = body,
+		Close = close,
+		SetTitle = function(t: string)
+			titleLabel.Text = t
+		end,
+	}
+end
+
+export type BetSelector = { Frame: Frame, Get: () -> number, Set: (number) -> (), SetMax: (number) -> () }
+
+local STEPS = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }
+
+-- [-]  250  [+]  stepping through common chip sizes between min and max.
+function Kit.betSelector(parent: Instance, min: number, max: number, default: number, props: { [string]: any }?): BetSelector
+	local steps = {}
+	local function buildSteps(newMax: number)
+		steps = {}
+		for _, s in STEPS do
+			if s >= min and s <= newMax then
+				table.insert(steps, s)
+			end
+		end
+		if steps[1] ~= min then
+			table.insert(steps, 1, min)
+		end
+	end
+	buildSteps(max)
+	local index = 1
+	for i, s in steps do
+		if s <= default then
+			index = i
+		end
+	end
+
+	local frame = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		Size = UDim2.fromOffset(220, 44),
+	}, { Kit.corner(10), Kit.stroke(C.Sapphire, 2) })
+	for k, v in props or {} do
+		(frame :: any)[k] = v
+	end
+
+	local amount = Kit.label("", {
+		Size = UDim2.new(1, -100, 1, -8),
+		Position = UDim2.fromOffset(50, 4),
+		TextColor3 = C.Gold,
+		Parent = frame,
+	})
+	local function render()
+		amount.Text = "BET " .. Util.FormatChips(steps[index])
+	end
+	Kit.button("-", C.Sapphire, function()
+		index = math.max(1, index - 1)
+		render()
+	end, { Size = UDim2.fromOffset(40, 36), Position = UDim2.fromOffset(4, 4), Parent = frame })
+	Kit.button("+", C.Sapphire, function()
+		index = math.min(#steps, index + 1)
+		render()
+	end, { Size = UDim2.fromOffset(40, 36), Position = UDim2.new(1, -44, 0, 4), Parent = frame })
+	render()
+
+	frame.Parent = parent
+	return {
+		Frame = frame,
+		Get = function()
+			return steps[index]
+		end,
+		Set = function(v: number)
+			for i, s in steps do
+				if s <= v then
+					index = i
+				end
+			end
+			render()
+		end,
+		-- Change the table limit (e.g. VIP tables), keeping the current bet if it still fits.
+		SetMax = function(newMax: number)
+			local current = steps[index]
+			buildSteps(newMax)
+			index = 1
+			for i, s in steps do
+				if s <= current then
+					index = i
+				end
+			end
+			render()
+		end,
+	}
+end
+
+-- Pop an element in from nothing.
+-- If the element already has a UIScale (windows use one to fit the screen),
+-- it grows back to that size rather than to 1.
+function Kit.pop(gui: GuiObject)
+	local scale = gui:FindFirstChildOfClass("UIScale")
+	if not scale then
+		scale = Kit.make("UIScale", { Parent = gui })
+	end
+	local target = scale:GetAttribute("Target") or scale.Scale
+	scale:SetAttribute("Target", target)
+	scale.Scale = target * 0.2
+	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = target }):Play()
+end
+
+return Kit
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+</Item>
+</roblox>
