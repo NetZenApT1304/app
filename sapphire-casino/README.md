@@ -1,0 +1,97 @@
+# 💎 Sapphire Casino (Roblox)
+
+A Vegas-style casino where players gamble with free in-game chips. It has three areas:
+
+- **Slots**: 90 "Sapphire 7s" machines in neon banks. The reels spin in the UI and the result also shows on the machine's own screen.
+- **Table games**: Blackjack (6-deck shoe, 3:2 blackjack, double down) and single-zero Roulette with a clickable betting layout. The wheel on the table spins.
+- **Electric Derby**: one shared horse race for the whole server, running on a loop. There are 30 seconds of betting at the kiosks, then six electric horses race down a neon track with a tote board showing live odds, then payouts.
+
+There's also the **outside plaza** (red carpet, marquee sign, pylon, palm trees), a **lobby** with a spinning sapphire statue and chandeliers, and a **Cashier**. The Cashier gives a daily bonus and a small refill for players who go broke.
+
+The whole map is built by script when the server starts, so there's nothing to model by hand.
+
+## Run it in Roblox Studio
+
+### Option A: Rojo (recommended)
+
+1. Install [Rojo](https://rojo.space/docs/v7/getting-started/installation/) (7.4 or newer) and the Rojo Studio plugin.
+2. In this folder, run:
+
+   ```bash
+   rojo serve
+   ```
+
+3. In Studio, open a new **Baseplate** place, open the Rojo plugin and press **Connect**.
+4. Press **Play**.
+
+Or build a place file and open it directly:
+
+```bash
+rojo build -o SapphireCasino.rbxlx
+```
+
+### Option B: Copy and paste (no tools)
+
+In a new Baseplate place, create these objects in the Explorer and paste in each file's contents. The object name must be the file name without the extension.
+
+| File | Create in Studio as |
+| --- | --- |
+| `src/shared/*.luau` | **ModuleScripts** inside a **Folder** named `Shared` in `ReplicatedStorage` |
+| `src/server/Main.server.luau` | a **Script** named `Main` inside a **Folder** named `Server` in `ServerScriptService` |
+| other `src/server/*.luau` | **ModuleScripts** in that same `Server` folder |
+| `src/client/Main.client.luau` | a **LocalScript** named `Main` inside a **Folder** named `Client` in `StarterPlayer > StarterPlayerScripts` |
+| other `src/client/*.luau` | **ModuleScripts** in that same `Client` folder |
+
+The script deletes the default Baseplate and SpawnLocation and builds the casino in their place.
+
+### Saving chips
+
+Chips are saved with DataStores. To test saving in Studio, publish the place and turn on **Game Settings > Security > Enable Studio Access to API Services**. If the DataStore isn't available, the game still runs but chips reset each session.
+
+## Tuning
+
+Every number is in `src/shared/Config.luau`: starting chips, bonuses, bet limits, slot symbols and payouts, race timings, horse names and colours, and the house cut.
+
+With the default settings:
+
+| Game | Return to player |
+| --- | --- |
+| Slots | ~94% |
+| Blackjack | ~99% with good play (3:2, dealer stands on soft 17) |
+| Roulette | 97.3% (single zero) |
+| Electric Derby | 92% (8% house cut on the odds) |
+
+## How it fits together
+
+```
+src/
+  shared/   Config (all numbers), Util (formatting, roulette colours)
+  server/   Main         starts everything
+            MapBuilder   builds the plaza, lobby, slots floor, tables and track
+            Economy      chip balances, DataStore saving, daily bonus/refill
+            Slots, Blackjack, Roulette, HorseRacing   game logic
+            Remotes      RemoteEvents/Functions the client uses
+  client/   Main         opens a game window from a ProximityPrompt; spins the gems
+            UIKit, HUD   UI helpers, chip counter, toast messages
+            SlotsUI, BlackjackUI, RouletteUI, RacingUI, CashierUI
+```
+
+The server makes every decision: random results, bet checks, balances and payouts. The client only sends a bet and animates what comes back, so exploiters can't hand themselves wins or chips.
+
+## ⚠️ Roblox rules on gambling
+
+Read this before you publish. Roblox does not allow gambling with Robux or anything that has real-world value.
+
+- **Never sell chips for Robux** (no developer products or game passes that give chips or bet multipliers).
+- Don't let chips be traded, or exchanged for items that can be bought with Robux.
+- When you publish, fill in the **Maturity & Compliance questionnaire** honestly. It asks about simulated gambling, and the answer can affect your experience's age rating.
+
+Roblox's policies change, so check the current [Community Standards](https://en.help.roblox.com/hc/en-us/articles/203313410) and experience guidelines before you go live.
+
+## Ideas for next steps
+
+- Splitting pairs in blackjack, and shared multiplayer blackjack seats
+- A progressive jackpot pooled across all slot machines
+- Global leaderboards (OrderedDataStore) for biggest wins
+- Sound effects: reel clicks, chip clacks, a race bugle and crowd cheers
+- Real horse meshes and animated legs, and a cosmetics shop that sells items for chips
