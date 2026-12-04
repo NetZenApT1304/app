@@ -5058,7 +5058,7 @@ local function gradient(parent: Instance, a: Color3, b: Color3, rotation: number
 	return Kit.make("UIGradient", { Color = ColorSequence.new(a, b), Rotation = rotation or 90, Parent = parent })
 end
 
--- Background: deep blue gradient, drifting card suits and chasing marquee lights.
+-- Background: deep blue gradient and slowly drifting card suits.
 local function buildBackground(gui: ScreenGui)
 	local bg = Kit.make("Frame", {
 		Name = "Background",
@@ -5101,37 +5101,6 @@ local function buildBackground(gui: ScreenGui)
 		}
 	end
 
-	-- Marquee bulbs along the top and bottom edges
-	local bulbs = {}
-	local function buildBulbs()
-		for _, b in bulbs do
-			b:Destroy()
-		end
-		table.clear(bulbs)
-		local camera = Workspace.CurrentCamera
-		local width = if camera then camera.ViewportSize.X else 1200
-		local count = math.floor(width / 30)
-		for _, y in { 0, 1 } do
-			for i = 0, count do
-				local bulb = Kit.make("Frame", {
-					AnchorPoint = Vector2.new(0.5, y),
-					Position = UDim2.new(i / count, 0, y, if y == 0 then 6 else -6),
-					Size = UDim2.fromOffset(10, 10),
-					BackgroundColor3 = C.Gold,
-					BorderSizePixel = 0,
-					Parent = bg,
-				}, { Kit.corner(5) })
-				table.insert(bulbs, bulb)
-			end
-		end
-	end
-	buildBulbs()
-	if Workspace.CurrentCamera then
-		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(buildBulbs)
-	end
-
-	local lastChase = 0
-	local chase = 0
 	RunService.RenderStepped:Connect(function(dt)
 		if not gui.Enabled then
 			return
@@ -5146,14 +5115,6 @@ local function buildBackground(gui: ScreenGui)
 			end
 			f.Label.Position = UDim2.fromScale(f.X + math.sin(t * 0.6 + f.Phase) * f.Sway, f.Y)
 			f.Label.Rotation = math.sin(t * 0.4 + f.Phase) * f.Spin
-		end
-		if t - lastChase > 0.14 then
-			lastChase = t
-			chase += 1
-			for i, bulb in bulbs do
-				local on = (i + chase) % 3 == 0
-				bulb.BackgroundTransparency = if on then 0 else 0.7
-			end
 		end
 	end)
 end
@@ -5436,7 +5397,6 @@ function MainMenu.new(ctx)
 			elseif race.Phase == "Results" then
 				t.Tagline.Text = "Results are in. Next race opens soon."
 			end
-			t.Badge.BackgroundTransparency = if os.clock() % 1 < 0.5 then 0 else 0.4
 			task.wait(0.5)
 		end
 	end)

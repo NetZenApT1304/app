@@ -3,7 +3,7 @@
 A Vegas-style casino played entirely on screen with free in-game chips. There's no map and no walking around: players get a **loading screen**, then a **main menu**, and every game opens in its own window. Closing a window takes you back to the menu.
 
 - **Loading screen**: a spinning sapphire, the gold Sapphire Casino logo, twinkling stars and a progress bar with casino tips. It replaces Roblox's default loading screen and fades into the menu once your chips have loaded.
-- **Main menu**: an animated Vegas backdrop (drifting card suits, chasing marquee lights), your chip counter, a profile card with your headshot and equipped title, six game tiles and a bottom bar (🎁 Free Chips, 🛍 Boutique, 🏆 Leaderboards, 🔊 Sound).
+- **Main menu**: an animated backdrop of drifting card suits, your chip counter, a profile card with your headshot and equipped title, six game tiles and a bottom bar (🎁 Free Chips, 🛍 Boutique, 🏆 Leaderboards, 🔊 Sound).
 
 The games:
 
