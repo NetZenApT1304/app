@@ -10,7 +10,7 @@ There are also **global leaderboards** for Most Chips and Biggest Win, saved acr
 
 The **Sapphire Boutique** in the lobby (or the 🛍 SHOP button) sells cosmetics for chips: overhead **titles**, **trails** and **auras** (sparkles, glow, haze, blue flames, royal radiance). Prices run from 100 to 150,000 chips. Purchases are saved, and players can equip or unequip them anytime.
 
-The Boutique also sells the **VIP Lounge Pass** (8,000 chips, one-time). It unlocks the **VIP Lounge**, a private room behind the table games. A velvet rope, a bouncer and a glowing gold door keep everyone else out. Inside are Diamond VIP slots (max bet 10,000), a black-and-gold high-limit blackjack table (max bet 50,000), a VIP bar that pours 50 free chips a day, couches, an aquarium and a chandelier.
+The Boutique also sells the **VIP Lounge Pass** (10,000 chips, one-time). It unlocks the **VIP Lounge**, a private room behind the table games. A velvet rope, a bouncer and a glowing gold door keep everyone else out. Inside are Diamond VIP slots (max bet 10,000), a black-and-gold high-limit blackjack table (max bet 50,000), a VIP bar that pours 50 free chips a day, couches, an aquarium and a chandelier.
 
 New players start with **50 chips**, and the Cashier gives **10 free chips a day**.
 
