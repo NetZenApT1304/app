@@ -15,12 +15,18 @@ type Profile = {
 	LastDaily: number,
 	LastRefill: number,
 	BiggestWin: number,
+	Owned: { [string]: boolean }, -- shop item ids
+	Equipped: { [string]: string }, -- category -> item id
 	Loaded: boolean, -- false if the DataStore failed: we must not overwrite their save
 }
 
 local Economy = {}
 
 local profiles: { [Player]: Profile } = {}
+
+-- Fires (player) once a player's profile has loaded.
+local loadedEvent = Instance.new("BindableEvent")
+Economy.Loaded = loadedEvent.Event
 
 local store: DataStore? = nil
 do
@@ -63,6 +69,8 @@ local function load(player: Player)
 		LastDaily = 0,
 		LastRefill = 0,
 		BiggestWin = 0,
+		Owned = {},
+		Equipped = {},
 		Loaded = store == nil, -- no store at all (e.g. Studio without API access): play locally
 	}
 
@@ -84,6 +92,20 @@ local function load(player: Player)
 				profile.LastDaily = tonumber(data.LastDaily) or 0
 				profile.LastRefill = tonumber(data.LastRefill) or 0
 				profile.BiggestWin = tonumber(data.BiggestWin) or 0
+				if type(data.Owned) == "table" then
+					for id, owned in data.Owned do
+						if type(id) == "string" and owned == true then
+							profile.Owned[id] = true
+						end
+					end
+				end
+				if type(data.Equipped) == "table" then
+					for category, id in data.Equipped do
+						if type(category) == "string" and type(id) == "string" and profile.Owned[id] then
+							profile.Equipped[category] = id
+						end
+					end
+				end
 			end
 		else
 			warn("[Sapphire] Could not load data for", player.Name, data)
@@ -104,6 +126,7 @@ local function load(player: Player)
 	leaderstats.Parent = player
 
 	syncLeaderstats(player)
+	loadedEvent:Fire(player)
 end
 
 local function save(player: Player)
@@ -116,6 +139,8 @@ local function save(player: Player)
 		LastDaily = profile.LastDaily,
 		LastRefill = profile.LastRefill,
 		BiggestWin = profile.BiggestWin,
+		Owned = profile.Owned,
+		Equipped = profile.Equipped,
 	}
 	local ok, err = pcall(function()
 		(store :: DataStore):SetAsync(key(player), data, { player.UserId })
@@ -133,6 +158,37 @@ end
 
 function Economy.IsReady(player: Player): boolean
 	return profiles[player] ~= nil
+end
+
+-- Shop inventory ------------------------------------------------------------
+
+function Economy.Owns(player: Player, itemId: string): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.Owned[itemId] == true
+end
+
+function Economy.Grant(player: Player, itemId: string)
+	local profile = profiles[player]
+	if profile then
+		profile.Owned[itemId] = true
+	end
+end
+
+-- A copy of what the player owns and has equipped.
+function Economy.GetInventory(player: Player): ({ [string]: boolean }, { [string]: string })
+	local profile = profiles[player]
+	if not profile then
+		return {}, {}
+	end
+	return table.clone(profile.Owned), table.clone(profile.Equipped)
+end
+
+-- Equip an owned item in a category, or pass nil to take that category off.
+function Economy.SetEquipped(player: Player, category: string, itemId: string?)
+	local profile = profiles[player]
+	if profile then
+		profile.Equipped[category] = itemId
+	end
 end
 
 -- Returns a whole-number bet, or nil if the value isn't a valid bet.

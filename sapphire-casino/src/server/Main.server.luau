@@ -7,6 +7,7 @@ local Blackjack = require(script.Parent.Blackjack)
 local Roulette = require(script.Parent.Roulette)
 local HorseRacing = require(script.Parent.HorseRacing)
 local Leaderboards = require(script.Parent.Leaderboards)
+local Shop = require(script.Parent.Shop)
 
 local map = MapBuilder.Build()
 
@@ -16,6 +17,7 @@ Blackjack.Init()
 Roulette.Init()
 HorseRacing.Init(map.Track)
 Leaderboards.Init(map.Leaderboards)
+Shop.Init()
 
 -- One remote for "give me the current state of X"
 Remotes.Functions.GetState.OnServerInvoke = function(player: Player, what: any)

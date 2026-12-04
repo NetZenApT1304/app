@@ -309,6 +309,43 @@ local function buildLobby()
 	staff(cf * CFrame.new(0, 0, 3), C.Sapphire, cage)
 	prompt(counter, "Cashier", "Get Free Chips", "Cashier")
 
+	-- Sapphire Boutique (the chip shop), opposite the cashier
+	local shop = model("Boutique", f)
+	local scf = CFrame.lookAt(Vector3.new(-30, 0, 62), Vector3.new(0, 0, 62))
+	local shopCounter = box("Counter", Vector3.new(12, 4, 3), scf * CFrame.new(0, 2, 0), Color3.fromRGB(235, 235, 245), Enum.Material.Marble, shop)
+	box("CounterTop", Vector3.new(12.4, 0.3, 3.4), scf * CFrame.new(0, 4.15, 0), C.Sapphire, Enum.Material.Neon, shop)
+	box("BackWall", Vector3.new(14, 12, 0.6), scf * CFrame.new(0, 6, 4.5), C.SapphireDark, nil, shop)
+	local shopHeader = box("Header", Vector3.new(13, 2.5, 1), scf * CFrame.new(0, 10.5, 0.8), C.SapphireDark, nil, shop)
+	sign(shopHeader, Enum.NormalId.Front, "🛍 SAPPHIRE BOUTIQUE", C.SapphireLight)
+	-- Display shelves with glowing "items"
+	for i, x in { -4.5, 0, 4.5 } do
+		local colors = { Color3.fromRGB(255, 90, 200), C.Gold, C.SapphireLight }
+		box("Shelf", Vector3.new(3.5, 0.3, 1.2), scf * CFrame.new(x, 6.5, 3.8), C.Gold, Enum.Material.Metal, shop)
+		local gem = box("Display", Vector3.new(1.2, 1.2, 1.2), scf * CFrame.new(x, 7.5, 3.8), colors[i], Enum.Material.Neon, shop)
+		gem:AddTag("Spinner")
+	end
+	-- Mannequin showing off a title
+	local mannequin = box("Mannequin", Vector3.new(2, 5, 1), scf * CFrame.new(8, 2.5, -1), Color3.fromRGB(220, 220, 230), Enum.Material.SmoothPlastic, shop)
+	local tag = Instance.new("BillboardGui")
+	tag.Size = UDim2.new(6, 0, 1, 0)
+	tag.StudsOffset = Vector3.new(0, 3.6, 0)
+	tag.LightInfluence = 0
+	tag.MaxDistance = 60
+	local tagLabel = Instance.new("TextLabel")
+	tagLabel.Size = UDim2.fromScale(1, 1)
+	tagLabel.BackgroundTransparency = 1
+	tagLabel.Text = "💰 High Roller"
+	tagLabel.TextColor3 = C.Gold
+	tagLabel.TextScaled = true
+	tagLabel.Font = Enum.Font.FredokaOne
+	tagLabel.Parent = tag
+	tag.Parent = mannequin
+	local sparkle = Instance.new("Sparkles")
+	sparkle.SparkleColor = C.Gold
+	sparkle.Parent = mannequin
+	staff(scf * CFrame.new(0, 0, 3), Color3.fromRGB(130, 50, 200), shop)
+	prompt(shopCounter, "Shop", "Browse the Boutique", "Sapphire Boutique")
+
 	-- Zone signs
 	bigSign("🎰 SLOTS", Vector3.new(-80, 22, 56), Vector3.zAxis, Vector2.new(30, 7), C.Gold, Color3.fromRGB(200, 60, 255))
 	bigSign("♠ TABLE GAMES ♥", Vector3.new(0, 24, 14), Vector3.zAxis, Vector2.new(36, 7), C.White, C.Red)

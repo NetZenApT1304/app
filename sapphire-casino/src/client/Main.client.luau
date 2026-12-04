@@ -11,7 +11,7 @@ local player = Players.LocalPlayer
 local remoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 
 local Remotes = {}
-for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Notify", "RaceState", "RaceProgress" } do
+for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Notify", "RaceState", "RaceProgress" } do
 	Remotes[name] = remoteFolder:WaitForChild(name)
 end
 
@@ -44,6 +44,7 @@ local games = {
 	Racing = require(script.Parent.RacingUI).new(ctx),
 	Cashier = require(script.Parent.CashierUI).new(ctx),
 	Leaderboard = require(script.Parent.LeaderboardUI).new(ctx),
+	Shop = require(script.Parent.ShopUI).new(ctx),
 }
 
 -- Window management: one game window at a time, closed by the X button,
@@ -106,6 +107,17 @@ Kit.button("🏆 LEADERBOARDS", Kit.Colors.Sapphire, function()
 end, {
 	Size = UDim2.fromOffset(180, 36),
 	Position = UDim2.fromOffset(16, 94),
+	Parent = gui,
+})
+Kit.button("🛍 SHOP", Color3.fromRGB(130, 50, 200), function()
+	if current == games.Shop then
+		close()
+	else
+		open("Shop", nil)
+	end
+end, {
+	Size = UDim2.fromOffset(180, 36),
+	Position = UDim2.fromOffset(16, 136),
 	Parent = gui,
 })
 local muteButton

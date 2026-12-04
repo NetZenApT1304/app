@@ -8,6 +8,8 @@ A Vegas-style casino where players gamble with free in-game chips. It has three 
 
 There are also **global leaderboards** for Most Chips and Biggest Win, saved across every server. They show on two glowing boards in the lobby, in a 🏆 window, and in the player list. Every game has **sound effects**, there's optional lounge music, and a 🔊 button mutes it all.
 
+The **Sapphire Boutique** in the lobby (or the 🛍 SHOP button) sells cosmetics for chips: overhead **titles**, **trails** and **auras** (sparkles, glow, haze, blue flames, royal radiance). Prices run from 100 to 150,000 chips. Purchases are saved, and players can equip or unequip them anytime.
+
 New players start with **50 chips**, and the Cashier gives **10 free chips a day**.
 
 There's also the **outside plaza** (red carpet, marquee sign, pylon, palm trees), a **lobby** with a spinning sapphire statue and chandeliers, and a **Cashier**. The Cashier gives a daily bonus and a small refill for players who go broke.
@@ -62,6 +64,16 @@ Sound IDs are in `Config.Sounds` in `src/shared/Config.luau`. They default to so
 
 An empty `Id` turns that sound off. If a sound plays silently, check the Output window: the ID may be private or wrong.
 
+## Shop
+
+Items are listed in `Config.Shop.Items`. To add one, copy a line, give it a new unique `Id`, and set the name, price and look:
+
+- **Title:** `Text` and `Color`
+- **Trail:** `Colors`, using the `seq(...)` helper for a gradient
+- **Aura:** `Effect` (one of `Sparkles`, `Glow`, `Smoke`, `Fire` or `Royal`) and `Color`
+
+Don't change or reuse an existing `Id`, because that's what players' saves remember.
+
 ## Leaderboards
 
 The two boards are stored in OrderedDataStores. Scores are submitted every time a player's chips are saved (when they leave, plus every 2 minutes), and the boards refresh every minute. Players who are in the server right now show their live numbers straight away. Without DataStore access in Studio, the boards show only the current server's players.
@@ -88,12 +100,13 @@ src/
             MapBuilder   builds the plaza, lobby, slots floor, tables and track
             Economy      chip balances, DataStore saving, daily bonus/refill
             Leaderboards global Most Chips / Biggest Win boards
+            Shop         Boutique purchases, equipping, titles/trails/auras on characters
             Slots, Blackjack, Roulette, HorseRacing   game logic
             Remotes      RemoteEvents/Functions the client uses
   client/   Main         opens a game window from a ProximityPrompt; spins the gems
             UIKit, HUD   UI helpers, chip counter, toast messages
             Sounds       sound effects, music and mute
-            SlotsUI, BlackjackUI, RouletteUI, RacingUI, CashierUI, LeaderboardUI
+            SlotsUI, BlackjackUI, RouletteUI, RacingUI, CashierUI, LeaderboardUI, ShopUI
 ```
 
 The server makes every decision: random results, bet checks, balances and payouts. The client only sends a bet and animates what comes back, so exploiters can't hand themselves wins or chips.
@@ -102,7 +115,7 @@ The server makes every decision: random results, bet checks, balances and payout
 
 Read this before you publish. Roblox does not allow gambling with Robux or anything that has real-world value.
 
-- **Never sell chips for Robux** (no developer products or game passes that give chips or bet multipliers).
+- **Never sell chips for Robux**. This includes Boutique items: they must stay chips-only (no developer products or game passes that give chips or bet multipliers).
 - Don't let chips be traded, or exchanged for items that can be bought with Robux.
 - When you publish, fill in the **Maturity & Compliance questionnaire** honestly. It asks about simulated gambling, and the answer can affect your experience's age rating.
 
@@ -112,4 +125,5 @@ Roblox's policies change, so check the current [Community Standards](https://en.
 
 - Splitting pairs in blackjack, and shared multiplayer blackjack seats
 - A progressive jackpot pooled across all slot machines
-- Real horse meshes and animated legs, and a cosmetics shop that sells items for chips
+- Real horse meshes and animated legs
+- More shop items: pets, hats, emotes, or a VIP lounge pass
