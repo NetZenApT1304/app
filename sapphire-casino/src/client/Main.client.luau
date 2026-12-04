@@ -1,139 +1,120 @@
--- Sapphire Casino client entry point: builds the UI and opens the right
--- game window when the player uses a machine, table, kiosk or the cashier.
+-- Sapphire Casino client entry point. The game is played entirely on screen:
+-- a loading screen (ReplicatedFirst), then the main menu, from which each
+-- game opens in its own window. Closing a window returns to the menu.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ProximityPromptService = game:GetService("ProximityPromptService")
-local CollectionService = game:GetService("CollectionService")
-local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local remoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 
 local Remotes = {}
-for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Notify", "RaceState", "RaceProgress" } do
+for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "Notify", "RaceState", "RaceProgress" } do
 	Remotes[name] = remoteFolder:WaitForChild(name)
 end
 
 local Kit = require(script.Parent.UIKit)
 local HUD = require(script.Parent.HUD)
 local Sounds = require(script.Parent.Sounds)
+local MainMenu = require(script.Parent.MainMenu)
+
+-- No avatar, so hide the Roblox UI that only makes sense with one (chat stays).
+task.spawn(function()
+	for _, coreGui in { Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.EmotesMenu } do
+		for _ = 1, 10 do
+			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, coreGui, false) then
+				break
+			end
+			task.wait(0.5)
+		end
+	end
+end)
 
 Sounds.Preload()
 Sounds.StartMusic()
 
+-- Game windows, chip counter and toasts sit above the menu.
 local gui = Kit.make("ScreenGui", {
 	Name = "SapphireCasinoUI",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
+	DisplayOrder = 2,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = player:WaitForChild("PlayerGui"),
 })
 
+-- Dims the menu while a window is open and stops clicks reaching it.
+local backdrop = Kit.make("TextButton", {
+	Name = "Backdrop",
+	Text = "",
+	AutoButtonColor = false,
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Position = UDim2.fromOffset(0, -80),
+	Size = UDim2.new(1, 0, 1, 80),
+	ZIndex = 0,
+	Visible = false,
+	Parent = gui,
+})
+
 local hud = HUD.new(gui)
-local ctx = { Gui = gui, Remotes = Remotes, HUD = hud }
+local ctx = { Gui = gui, Remotes = Remotes, HUD = hud, OpenGame = nil :: any }
 
 Remotes.Notify.OnClientEvent:Connect(function(text, kind)
 	hud:Toast(text, kind)
 end)
 
-local games = {
-	Slots = require(script.Parent.SlotsUI).new(ctx),
-	Blackjack = require(script.Parent.BlackjackUI).new(ctx),
-	Roulette = require(script.Parent.RouletteUI).new(ctx),
-	Racing = require(script.Parent.RacingUI).new(ctx),
-	Cashier = require(script.Parent.CashierUI).new(ctx),
-	Leaderboard = require(script.Parent.LeaderboardUI).new(ctx),
-	Shop = require(script.Parent.ShopUI).new(ctx),
-}
-
--- Window management: one game window at a time, closed by the X button,
--- the Q key, or walking away from what opened it.
+-- Window management: one window at a time.
+local games = {}
 local current = nil
-local sourcePart: BasePart? = nil
 
 local function close()
 	if current then
 		current.Panel.Frame.Visible = false
 		current = nil
-		sourcePart = nil
+		backdrop.Visible = false
 	end
 end
 
-local function open(name: string, prompt: ProximityPrompt?)
-	local game_ = games[name]
-	if not game_ then
+-- Open a window by name. `source` is passed to its Open, e.g. "VIP" for the
+-- lounge's high limit games, or a tab name for the shop.
+local function open(name: string, source: any?)
+	local window = games[name]
+	if not window then
 		return
 	end
-	if current and current ~= game_ then
-		if current.Busy() then
-			return -- don't abandon a spin halfway
-		end
-		close()
+	if current and current.Busy() then
+		hud:Toast("Finish your current game first", "error")
+		return -- don't abandon a spin halfway
 	end
-	current = game_
-	sourcePart = if prompt and prompt.Parent and prompt.Parent:IsA("BasePart") then prompt.Parent else nil
-	local model = if prompt then prompt:FindFirstAncestorOfClass("Model") else nil
-	game_.Open(model, prompt)
-	game_.Panel.Frame.Visible = true
-	Kit.pop(game_.Panel.Frame)
+	close()
+	current = window
+	backdrop.Visible = true
+	window.Open(source)
+	window.Panel.Frame.Visible = true
+	Kit.pop(window.Panel.Frame)
 end
+ctx.OpenGame = open
 
-for _, g in games do
-	g.Panel.Close.Activated:Connect(function()
-		if current == g and not g.Busy() then
+games.Slots = require(script.Parent.SlotsUI).new(ctx)
+games.Blackjack = require(script.Parent.BlackjackUI).new(ctx)
+games.Roulette = require(script.Parent.RouletteUI).new(ctx)
+games.Poker = require(script.Parent.PokerUI).new(ctx)
+games.Racing = require(script.Parent.RacingUI).new(ctx)
+games.Cashier = require(script.Parent.CashierUI).new(ctx)
+games.Leaderboard = require(script.Parent.LeaderboardUI).new(ctx)
+games.Shop = require(script.Parent.ShopUI).new(ctx)
+games.VIP = require(script.Parent.VIPUI).new(ctx)
+
+for _, window in games do
+	window.Panel.Close.Activated:Connect(function()
+		if current == window and not window.Busy() then
 			close()
 		end
 	end)
 end
-
-ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
-	if who ~= player then
-		return
-	end
-	local name = prompt:GetAttribute("Game")
-	if name == "VIPBar" then
-		-- No window: just pour the drink
-		local ok, text = Remotes.ClaimBonus:InvokeServer("VIPDaily")
-		Sounds.Play(if ok then "Coins" else "Lose")
-		hud:Toast(text or "", if ok then "win" else "error")
-	elseif type(name) == "string" then
-		open(name, prompt)
-	end
-end)
-
--- HUD buttons under the chip counter: leaderboards and mute
-Kit.button("🏆 LEADERBOARDS", Kit.Colors.Sapphire, function()
-	if current == games.Leaderboard then
-		close()
-	else
-		open("Leaderboard", nil)
-	end
-end, {
-	Size = UDim2.fromOffset(180, 36),
-	Position = UDim2.fromOffset(16, 94),
-	Parent = gui,
-})
-Kit.button("🛍 SHOP", Color3.fromRGB(130, 50, 200), function()
-	if current == games.Shop then
-		close()
-	else
-		open("Shop", nil)
-	end
-end, {
-	Size = UDim2.fromOffset(180, 36),
-	Position = UDim2.fromOffset(16, 136),
-	Parent = gui,
-})
-local muteButton
-muteButton = Kit.button("🔊", Kit.Colors.Sapphire, function()
-	Sounds.SetMuted(not Sounds.IsMuted())
-	muteButton.Text = if Sounds.IsMuted() then "🔇" else "🔊"
-end, {
-	Size = UDim2.fromOffset(52, 36),
-	Position = UDim2.fromOffset(204, 94),
-	Parent = gui,
-})
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.Q and current and not current.Busy() then
@@ -141,41 +122,15 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
--- Close when the player walks away
+MainMenu.new(ctx)
+
+-- Tell the loading screen we're ready once the server has loaded our chips.
 task.spawn(function()
-	while true do
-		task.wait(0.5)
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if current and sourcePart and root and not current.Busy() then
-			if (root.Position - sourcePart.Position).Magnitude > 20 then
-				close()
-			end
-		end
+	local started = os.clock()
+	while player:GetAttribute("Chips") == nil and os.clock() - started < 20 do
+		task.wait(0.1)
 	end
+	player:SetAttribute("ClientReady", true)
+	task.wait(1.5) -- let the loading screen fade first
+	hud:Toast("Welcome to Sapphire Casino! Grab your free chips at 🎁 FREE CHIPS.", "info")
 end)
-
--- Spin the big sapphires (client-side, so it's smooth and costs no network)
-local spinners: { [BasePart]: CFrame } = {}
-local function addSpinner(inst: Instance)
-	if inst:IsA("BasePart") then
-		spinners[inst] = inst.CFrame
-	end
-end
-for _, inst in CollectionService:GetTagged("Spinner") do
-	addSpinner(inst)
-end
-CollectionService:GetInstanceAddedSignal("Spinner"):Connect(addSpinner)
-CollectionService:GetInstanceRemovedSignal("Spinner"):Connect(function(inst)
-	spinners[inst :: BasePart] = nil
-end)
-
-local tilt = CFrame.Angles(math.rad(45), 0, math.rad(35))
-RunService.RenderStepped:Connect(function()
-	local t = os.clock()
-	for part, base in spinners do
-		part.CFrame = CFrame.new(base.Position + Vector3.new(0, math.sin(t * 1.5) * 0.6, 0)) * CFrame.Angles(0, t * 0.8, 0) * tilt
-	end
-end)
-
-hud:Toast("Welcome to Sapphire Casino! Visit the Cashier for free chips.", "info")

@@ -1,5 +1,5 @@
 -- Plays the casino's sound effects (all on the client, so each player only
--- hears their own game, plus the race at the track). IDs live in Config.Sounds.
+-- hears their own games). IDs live in Config.Sounds.
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -46,21 +46,6 @@ function Sounds.Play(name: string, speed: number?)
 	local s = make(name, speed)
 	if s then
 		s.Parent = SoundService
-		playAndClean(s)
-	end
-end
-
--- Play a 3D sound from a part: louder the closer you are.
-function Sounds.PlayAt(name: string, part: BasePart?, maxDistance: number?)
-	if muted or not part then
-		return
-	end
-	local s = make(name)
-	if s then
-		s.RollOffMode = Enum.RollOffMode.InverseTapered
-		s.RollOffMinDistance = 20
-		s.RollOffMaxDistance = maxDistance or 160
-		s.Parent = part
 		playAndClean(s)
 	end
 end

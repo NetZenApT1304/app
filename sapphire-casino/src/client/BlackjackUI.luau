@@ -5,43 +5,32 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Kit = require(script.Parent.UIKit)
 local Sounds = require(script.Parent.Sounds)
+local Cards = require(script.Parent.Cards)
+local Cosmetics = require(script.Parent.Cosmetics)
 
 local C = Kit.Colors
 local BC = Config.Blackjack
 
 local BlackjackUI = {}
 
-local function cardFrame(card, parent: Instance, order: number): Frame
-	local hidden = card.Rank == "?"
-	local red = card.Suit == "♥" or card.Suit == "♦"
-	local frame = Kit.make("Frame", {
-		Size = UDim2.fromOffset(62, 88),
-		BackgroundColor3 = if hidden then C.Sapphire else C.White,
-		LayoutOrder = order,
-		Parent = parent,
-	}, { Kit.corner(8), Kit.stroke(if hidden then C.Gold else Color3.fromRGB(180, 180, 190), 2) })
-	Kit.label(if hidden then "💎" else card.Rank .. "\n" .. card.Suit, {
-		Size = UDim2.new(1, -8, 1, -8),
-		Position = UDim2.fromOffset(4, 4),
-		Font = Kit.TitleFont,
-		TextColor3 = if red then C.Red else C.Black,
-		MaxTextSize = 30,
-		Parent = frame,
-	})
-	return frame
-end
-
 function BlackjackUI.new(ctx)
 	local panel = Kit.panel(ctx.Gui, "♠ BLACKJACK ♥", 600, 516, C.Gold)
 	local body = panel.Body
 	local busy = false
-	local tableModel: Instance? = nil
+	local tableKind: string? = nil -- "VIP" at the high limit table
 
+	local feltStroke = Kit.stroke(Color3.fromRGB(90, 50, 25), 4)
 	local felt = Kit.make("Frame", {
 		BackgroundColor3 = C.Felt,
 		Size = UDim2.new(1, 0, 0, 290),
 		Parent = body,
-	}, { Kit.corner(14), Kit.stroke(Color3.fromRGB(90, 50, 25), 4) })
+	}, { Kit.corner(14), feltStroke })
+	local function paintFelt()
+		local look = Cosmetics.Felt()
+		felt.BackgroundColor3 = look.Color
+		feltStroke.Color = look.Rail
+	end
+	paintFelt()
 
 	local function handRow(y: number, title: string)
 		local label = Kit.label(title, {
@@ -98,7 +87,7 @@ function BlackjackUI.new(ctx)
 			end
 			local newCards = 0
 			for i, card in cards do
-				local f = cardFrame(card, row, i)
+				local f = Cards.make(card, row, i)
 				if i > shown[key] then
 					Kit.pop(f)
 					task.delay(newCards * 0.12, Sounds.Play, "Card")
@@ -143,7 +132,7 @@ function BlackjackUI.new(ctx)
 		if action == "Deal" then
 			shown.dealer, shown.player = 0, 0
 		end
-		local state = ctx.Remotes.Blackjack:InvokeServer(action, bet.Get(), tableModel)
+		local state = ctx.Remotes.Blackjack:InvokeServer(action, bet.Get(), tableKind)
 		busy = false
 		if state then
 			render(state)
@@ -190,9 +179,10 @@ function BlackjackUI.new(ctx)
 
 	return {
 		Panel = panel,
-		Open = function(source: Instance?)
-			tableModel = source
-			local vip = source ~= nil and source:GetAttribute("VIP") == true
+		Open = function(source: string?)
+			tableKind = if source == "VIP" then "VIP" else nil
+			local vip = tableKind == "VIP"
+			paintFelt()
 			panel.SetTitle(if vip then "⭐ VIP HIGH LIMIT BLACKJACK ⭐" else "♠ BLACKJACK ♥")
 			bet.SetMax(if vip then Config.VIP.BlackjackMaxBet else BC.MaxBet)
 			-- Pick up a hand that was left in progress

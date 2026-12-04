@@ -159,7 +159,7 @@ function RacingUI.new(ctx)
 		if betting then
 			info.Text = if myTotal > 0
 				then "Your bets this race: " .. Util.FormatChips(myTotal) .. " chips. Payout = bet × odds if your horse wins."
-				else "Pick a horse, choose your bet, and press PLACE BET. Watch the race on the track!"
+				else "Pick a horse, choose your bet, and press PLACE BET. Then watch the race right here!"
 		elseif state.Phase == "Racing" then
 			info.Text = "Betting closed. Head to the rail and cheer them on!"
 		else
@@ -196,23 +196,16 @@ function RacingUI.new(ctx)
 	})
 
 	-- Live updates from the server (kept even while the window is closed)
-	-- Race sounds come from the tote board, so you hear them louder near the track.
-	local function toteBoard(): BasePart?
-		local casino = workspace:FindFirstChild("SapphireCasino")
-		local derby = casino and casino:FindFirstChild("ElectricDerby")
-		return derby and derby:FindFirstChild("ToteBoard") :: BasePart?
-	end
-
 	ctx.Remotes.RaceState.OnClientEvent:Connect(function(newState)
 		local oldPhase = state and state.Phase
 		if oldPhase and oldPhase ~= newState.Phase then
 			if newState.Phase == "Racing" then
 				-- Three-beep start
 				for i = 0, 2 do
-					task.delay(i * 0.45, Sounds.PlayAt, "RaceStart", toteBoard(), 220)
+					task.delay(i * 0.45, Sounds.Play, "RaceStart")
 				end
 			elseif newState.Phase == "Results" then
-				Sounds.PlayAt("RaceFinish", toteBoard(), 220)
+				Sounds.Play("RaceFinish")
 			end
 		end
 		state = newState

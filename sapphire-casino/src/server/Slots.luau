@@ -39,32 +39,15 @@ local function evaluate(a, b, c): (number, string?)
 	return 0, nil
 end
 
--- Show the result on the machine's own screen, so people walking past see it too.
-local function showOnMachine(machine: Instance?, icons: { string })
-	if not machine or not machine:IsDescendantOf(workspace) then
-		return
-	end
-	local screen = machine:FindFirstChild("Screen", true)
-	local gui = screen and screen:FindFirstChildOfClass("SurfaceGui")
-	if gui then
-		for i = 1, 3 do
-			local label = gui:FindFirstChild("Reel" .. i) :: TextLabel?
-			if label then
-				label.Text = icons[i]
-			end
-		end
-	end
-end
-
 function Slots.Init()
-	Remotes.Functions.SlotsSpin.OnServerInvoke = function(player: Player, bet: any, machine: any)
+	Remotes.Functions.SlotsSpin.OnServerInvoke = function(player: Player, bet: any, machine: any) -- machine: "VIP" or nil
 		local now = os.clock()
 		if lastSpin[player] and now - lastSpin[player] < Config.Slots.SpinCooldown then
 			return { ok = false, message = "Slow down!" }
 		end
 
-		-- Diamond VIP machines in the lounge allow bigger bets, for pass holders only
-		local vipMachine = typeof(machine) == "Instance" and machine:HasTag("SlotMachine") and machine:GetAttribute("VIP") == true
+		-- Diamond VIP slots in the lounge allow bigger bets, for pass holders only
+		local vipMachine = machine == "VIP"
 		if vipMachine and not Economy.IsVIP(player) then
 			return { ok = false, message = "Diamond VIP slots need a VIP Lounge Pass" }
 		end
@@ -87,11 +70,6 @@ function Slots.Init()
 		end
 
 		local icons = { a.Icon, b.Icon, c.Icon }
-		if typeof(machine) == "Instance" and machine:HasTag("SlotMachine") then
-			-- Wait for the client's reel animation before revealing it on the cabinet.
-			task.delay(1.6, showOnMachine, machine, icons)
-		end
-
 		return {
 			ok = true,
 			reels = { a.Id, b.Id, c.Id },

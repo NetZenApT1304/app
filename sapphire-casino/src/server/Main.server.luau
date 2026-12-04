@@ -1,25 +1,27 @@
--- Sapphire Casino server entry point.
+-- Sapphire Casino server entry point. The whole game is played in on-screen
+-- menus, so there is no map and players never get an avatar in the world.
+local Players = game:GetService("Players")
+
+Players.CharacterAutoLoads = false
+
 local Remotes = require(script.Parent.Remotes) -- creates ReplicatedStorage.Remotes first
-local MapBuilder = require(script.Parent.MapBuilder)
 local Economy = require(script.Parent.Economy)
 local Slots = require(script.Parent.Slots)
 local Blackjack = require(script.Parent.Blackjack)
 local Roulette = require(script.Parent.Roulette)
+local Poker = require(script.Parent.Poker)
 local HorseRacing = require(script.Parent.HorseRacing)
 local Leaderboards = require(script.Parent.Leaderboards)
 local Shop = require(script.Parent.Shop)
-local VIPLounge = require(script.Parent.VIPLounge)
-
-local map = MapBuilder.Build()
 
 Economy.Init()
 Slots.Init()
 Blackjack.Init()
 Roulette.Init()
-HorseRacing.Init(map.Track)
-Leaderboards.Init(map.Leaderboards)
+Poker.Init()
+HorseRacing.Init()
+Leaderboards.Init()
 Shop.Init()
-VIPLounge.Init(map.Lounge)
 
 -- One remote for "give me the current state of X"
 Remotes.Functions.GetState.OnServerInvoke = function(player: Player, what: any)

@@ -1,6 +1,5 @@
 -- Global leaderboards: Most Chips and Biggest Win, kept in OrderedDataStores
--- so they cover every server. Shown on two boards in the lobby and in the
--- client's leaderboard window.
+-- so they cover every server. Shown in the client's leaderboard window.
 --
 -- Players currently in this server are merged in live, so your score shows up
 -- straight away. Without DataStore access (e.g. Studio with API access off)
@@ -10,13 +9,11 @@ local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Util = require(ReplicatedStorage.Shared.Util)
 local Remotes = require(script.Parent.Remotes)
 
 local LC = Config.Leaderboards
 
-export type Entry = { UserId: number, Name: string, Value: number }
-export type Boards = { Chips: SurfaceGui?, BiggestWin: SurfaceGui? }
+export type Entry = { UserId: number, Name: string, Value: number, Title: string? }
 
 local Leaderboards = {}
 
@@ -30,7 +27,6 @@ local stores: { [string]: OrderedDataStore } = {}
 local globalTop: { [string]: { Entry } } = { Chips = {}, BiggestWin = {} }
 local current: { [string]: { Entry } } = { Chips = {}, BiggestWin = {} }
 local names: { [number]: string } = {}
-local boardGuis: Boards = {}
 
 for _, b in BOARDS do
 	local ok, result = pcall(function()
@@ -113,6 +109,10 @@ local function merged(key: string, attribute: string): { Entry }
 	end
 	local list = {}
 	for _, e in byUser do
+		-- Players in this server show their equipped title next to their name
+		local p = Players:GetPlayerByUserId(e.UserId)
+		local title = p and p:GetAttribute("TitleId")
+		e.Title = if type(title) == "string" then title else nil
 		table.insert(list, e)
 	end
 	table.sort(list, function(a, b)
@@ -124,39 +124,17 @@ local function merged(key: string, attribute: string): { Entry }
 	return list
 end
 
-local function drawBoard(gui: SurfaceGui?, list: { Entry })
-	if not gui then
-		return
-	end
-	for i = 1, LC.Size do
-		local row = gui:FindFirstChild("Row" .. i) :: TextLabel?
-		if row then
-			local e = list[i]
-			row.Text = if e then string.format("%d.  %s  —  %s", i, e.Name, Util.FormatChips(e.Value)) else string.format("%d.  —", i)
-			row.TextColor3 = if i == 1
-				then Color3.fromRGB(255, 215, 80)
-				elseif i == 2 then Color3.fromRGB(215, 220, 235)
-				elseif i == 3 then Color3.fromRGB(230, 150, 90)
-				else Color3.fromRGB(230, 235, 255)
-		end
-	end
-end
-
 local function rebuild()
 	for _, b in BOARDS do
 		current[b.Key] = merged(b.Key, b.Attribute)
 	end
-	drawBoard(boardGuis.Chips, current.Chips)
-	drawBoard(boardGuis.BiggestWin, current.BiggestWin)
 end
 
 function Leaderboards.Get()
 	return current
 end
 
-function Leaderboards.Init(boards: Boards)
-	boardGuis = boards
-
+function Leaderboards.Init()
 	task.spawn(function()
 		while true do
 			for _, b in BOARDS do

@@ -2,7 +2,6 @@
 -- them, takes the chips, spins, and pays out.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -97,31 +96,8 @@ local function cleanBets(raw: any): ({ Bet }?, number)
 	return bets, sum
 end
 
-local function spinWheel(tableModel: Instance?)
-	if not tableModel or not tableModel:IsDescendantOf(workspace) or not tableModel:HasTag("RouletteTable") then
-		return
-	end
-	local wheel = tableModel:FindFirstChild("Wheel")
-	if wheel and wheel:IsA("Model") and not wheel:GetAttribute("Spinning") then
-		wheel:SetAttribute("Spinning", true)
-		local start = wheel:GetPivot()
-		local value = Instance.new("NumberValue")
-		value.Changed:Connect(function(angle)
-			wheel:PivotTo(start * CFrame.Angles(0, angle, 0))
-		end)
-		local tween = TweenService:Create(value, TweenInfo.new(3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-			Value = math.pi * 2 * rng:NextNumber(4, 7),
-		})
-		tween.Completed:Connect(function()
-			value:Destroy()
-			wheel:SetAttribute("Spinning", nil)
-		end)
-		tween:Play()
-	end
-end
-
 function Roulette.Init()
-	Remotes.Functions.RouletteSpin.OnServerInvoke = function(player: Player, rawBets: any, tableModel: any)
+	Remotes.Functions.RouletteSpin.OnServerInvoke = function(player: Player, rawBets: any)
 		local now = os.clock()
 		if lastSpin[player] and now - lastSpin[player] < Config.Roulette.SpinCooldown then
 			return { ok = false, message = "The wheel is still spinning" }
@@ -145,10 +121,6 @@ function Roulette.Init()
 		if payout > 0 then
 			Economy.Credit(player, payout)
 			Economy.RecordWin(player, payout, sum)
-		end
-
-		if typeof(tableModel) == "Instance" then
-			spinWheel(tableModel)
 		end
 
 		return {

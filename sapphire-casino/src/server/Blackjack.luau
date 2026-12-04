@@ -143,12 +143,12 @@ end
 
 local actions = {}
 
-function actions.Deal(player: Player, t: Table, bet: any, tableModel: any)
+function actions.Deal(player: Player, t: Table, bet: any, tableKind: any)
 	if t.Phase ~= "Idle" then
 		return fail("Finish your current hand first")
 	end
 	-- The VIP high limit table allows bigger bets, for pass holders only
-	local vipTable = typeof(tableModel) == "Instance" and tableModel:HasTag("BlackjackTable") and tableModel:GetAttribute("VIP") == true
+	local vipTable = tableKind == "VIP"
 	if vipTable and not Economy.IsVIP(player) then
 		return fail("This table is for VIP Lounge Pass holders")
 	end
@@ -228,7 +228,7 @@ function actions.View(player: Player, t: Table)
 end
 
 function Blackjack.Init()
-	Remotes.Functions.Blackjack.OnServerInvoke = function(player: Player, action: any, bet: any, tableModel: any)
+	Remotes.Functions.Blackjack.OnServerInvoke = function(player: Player, action: any, bet: any, tableKind: any) -- tableKind: "VIP" or nil
 		if not Economy.IsReady(player) then
 			return fail("Still loading...")
 		end
@@ -236,7 +236,7 @@ function Blackjack.Init()
 		if not handler then
 			return fail("Unknown action")
 		end
-		return handler(player, getTable(player), bet, tableModel)
+		return handler(player, getTable(player), bet, tableKind)
 	end
 
 	Players.PlayerRemoving:Connect(function(player)

@@ -14,7 +14,7 @@ local SlotsUI = {}
 function SlotsUI.new(ctx)
 	local panel = Kit.panel(ctx.Gui, "💎 SAPPHIRE 7s 💎", 520, 470, C.SapphireLight)
 	local body = panel.Body
-	local machine: Instance? = nil
+	local machine: string? = nil -- "VIP" for the Diamond VIP slots
 	local spinning = false
 
 	local icons = {}
@@ -174,9 +174,9 @@ function SlotsUI.new(ctx)
 
 	return {
 		Panel = panel,
-		Open = function(source: Instance?)
-			machine = source
-			local vip = source ~= nil and source:GetAttribute("VIP") == true
+		Open = function(source: string?)
+			machine = if source == "VIP" then "VIP" else nil
+			local vip = machine == "VIP"
 			panel.SetTitle(if vip then "💎 DIAMOND VIP SLOTS 💎" else "💎 SAPPHIRE 7s 💎")
 			bet.SetMax(if vip then Config.VIP.SlotsMaxBet else SC.MaxBet)
 		end,

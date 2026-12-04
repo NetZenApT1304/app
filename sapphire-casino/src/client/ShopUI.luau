@@ -1,5 +1,5 @@
--- Sapphire Boutique window: browse titles, trails and auras, buy them with
--- chips and equip / unequip what you own.
+-- Sapphire Boutique window: browse titles, card backs, table felts and the
+-- VIP pass, buy them with chips and equip / unequip what you own.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -7,13 +7,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Kit = require(script.Parent.UIKit)
 local Sounds = require(script.Parent.Sounds)
+local Cards = require(script.Parent.Cards)
 
 local C = Kit.Colors
 local SHOP = Config.Shop
 
-local TAB_LABELS = { Title = "🏷 TITLES", Trail = "✨ TRAILS", Aura = "🔥 AURAS", Pass = "⭐ VIP" }
+local TAB_LABELS = { Title = "🏷 TITLES", CardBack = "🂠 CARD BACKS", Felt = "🟩 FELTS", Pass = "⭐ VIP" }
 local DEFAULT_MESSAGE = "Spend your chips on style. Everything here is cosmetic."
-local AURA_ICONS = { Sparkles = "✨", Glow = "💡", Smoke = "🌫", Fire = "🔥", Royal = "👑" }
 
 local ShopUI = {}
 
@@ -116,18 +116,18 @@ function ShopUI.new(ctx)
 				Parent = box,
 			})
 			Kit.make("UIStroke", { Thickness = 1.5, Parent = label })
-		elseif item.Category == "Trail" then
-			local bar = Kit.make("Frame", {
-				BackgroundColor3 = C.White,
-				Size = UDim2.new(1, -24, 0, 18),
-				Position = UDim2.new(0, 12, 0.5, -9),
-				Parent = box,
-			}, { Kit.corner(9) })
-			Kit.make("UIGradient", {
-				Color = item.Colors,
-				Transparency = NumberSequence.new(0, 0.7),
-				Parent = bar,
-			})
+		elseif item.Category == "CardBack" then
+			-- Two fanned cards wearing this back
+			for i = 0, 1 do
+				local cardFrame = Kit.make("Frame", {
+					Size = UDim2.fromOffset(34, 48),
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(0.5, (i - 0.5) * 22, 0.5, 0),
+					Rotation = (i - 0.5) * 16,
+					Parent = box,
+				}, { Kit.corner(5) })
+				Cards.paintBack(cardFrame, item, 18)
+			end
 		elseif item.Category == "Pass" then
 			box.BackgroundColor3 = Color3.fromRGB(25, 18, 5)
 			Kit.stroke(C.Gold, 2).Parent = box
@@ -139,15 +139,17 @@ function ShopUI.new(ctx)
 				MaxTextSize = 30,
 				Parent = box,
 			})
-		else
-			local orb = Kit.make("Frame", {
+		elseif item.Category == "Felt" then
+			box.BackgroundColor3 = item.Rail
+			local cloth = Kit.make("Frame", {
 				BackgroundColor3 = item.Color,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(44, 44),
+				Size = UDim2.new(1, -12, 1, -12),
+				Position = UDim2.fromOffset(6, 6),
 				Parent = box,
-			}, { Kit.corner(22), Kit.stroke(Color3.new(1, 1, 1), 2) })
-			Kit.label(AURA_ICONS[item.Effect] or "✨", { Size = UDim2.fromScale(1, 1), MaxTextSize = 26, Parent = orb })
+			}, { Kit.corner(20) })
+			for i, rank in { "A", "K" } do
+				Cards.make({ Rank = rank, Suit = "♠" }, cloth, i, Vector2.new(22, 30)).Position = UDim2.new(0.5, (i - 1.5) * 26 - 11, 0.5, -15)
+			end
 		end
 	end
 
@@ -192,7 +194,7 @@ function ShopUI.new(ctx)
 				task.spawn(call, action, arg)
 			else
 				message.TextColor3 = C.Gold
-				message.Text = "You're a VIP! Head through the gold door behind the table games."
+				message.Text = "You're a VIP! Open the VIP Lounge from the main menu."
 			end
 		end, {
 			Size = UDim2.new(1, 0, 0, 36),
@@ -245,10 +247,9 @@ function ShopUI.new(ctx)
 
 	return {
 		Panel = panel,
-		Open = function(_source: Instance?, prompt: ProximityPrompt?)
-			local wanted = prompt and prompt:GetAttribute("Tab")
+		Open = function(wanted: string?)
 			if type(wanted) == "string" and table.find(SHOP.Categories, wanted) then
-				tab = wanted -- e.g. the bouncer opens straight onto the VIP pass
+				tab = wanted -- e.g. the VIP Lounge tile opens straight onto the pass
 			end
 			tabMessage()
 			task.spawn(call, "List")

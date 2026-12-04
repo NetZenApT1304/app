@@ -1,22 +1,29 @@
 # 💎 Sapphire Casino (Roblox)
 
-A Vegas-style casino where players gamble with free in-game chips. It has three areas:
+A Vegas-style casino played entirely on screen with free in-game chips. There's no map and no walking around: players get a **loading screen**, then a **main menu**, and every game opens in its own window. Closing a window takes you back to the menu.
 
-- **Slots**: 90 "Sapphire 7s" machines in neon banks. The reels spin in the UI and the result also shows on the machine's own screen.
-- **Table games**: Blackjack (6-deck shoe, 3:2 blackjack, double down) and single-zero Roulette with a clickable betting layout. The wheel on the table spins.
-- **Electric Derby**: one shared horse race for the whole server, running on a loop. There are 30 seconds of betting at the kiosks, then six electric horses race down a neon track with a tote board showing live odds, then payouts.
+- **Loading screen**: a spinning sapphire, the gold Sapphire Casino logo, twinkling stars and a progress bar with casino tips. It replaces Roblox's default loading screen and fades into the menu once your chips have loaded.
+- **Main menu**: an animated Vegas backdrop (drifting card suits, chasing marquee lights), your chip counter, a profile card with your headshot and equipped title, six game tiles and a bottom bar (🎁 Free Chips, 🛍 Boutique, 🏆 Leaderboards, 🔊 Sound).
 
-There are also **global leaderboards** for Most Chips and Biggest Win, saved across every server. They show on two glowing boards in the lobby, in a 🏆 window, and in the player list. Every game has **sound effects**, there's optional lounge music, and a 🔊 button mutes it all.
+The games:
 
-The **Sapphire Boutique** in the lobby (or the 🛍 SHOP button) sells cosmetics for chips: overhead **titles**, **trails** and **auras** (sparkles, glow, haze, blue flames, royal radiance). Prices run from 100 to 150,000 chips. Purchases are saved, and players can equip or unequip them anytime.
+- **Slots**: "Sapphire 7s", 3 reels. Three 💎 pays 300x.
+- **Blackjack**: 6-deck shoe, 3:2 blackjack, double down.
+- **Roulette**: single zero, with a clickable betting layout.
+- **Texas Hold'em** (new): you against three house players (Lucky Lou, Diamond Dana and Old Sal), each with their own style. It's fixed-limit with antes, and you watch every bot's move play out at the table.
+- **Electric Derby**: one shared horse race for the whole server, on a loop. The menu tile counts down to the next race.
+- **VIP Lounge**: for VIP Lounge Pass holders. Diamond slots (max bet 10,000), high limit blackjack (max bet 50,000), high stakes Hold'em (1,000 and 2,500 tables) and a VIP bar that gives 50 free chips a day.
 
-The Boutique also sells the **VIP Lounge Pass** (10,000 chips, one-time). It unlocks the **VIP Lounge**, a private room behind the table games. A velvet rope, a bouncer and a glowing gold door keep everyone else out. Inside are Diamond VIP slots (max bet 10,000), a black-and-gold high-limit blackjack table (max bet 50,000), a VIP bar that pours 50 free chips a day, couches, an aquarium and a chandelier.
+New players start with **50 chips**, and 🎁 Free Chips gives **10 free chips a day**, plus a small refill if you go broke.
 
-New players start with **50 chips**, and the Cashier gives **10 free chips a day**.
+The **Sapphire Boutique** sells cosmetics for chips, all shown on screen:
 
-There's also the **outside plaza** (red carpet, marquee sign, pylon, palm trees), a **lobby** with a spinning sapphire statue and chandeliers, and a **Cashier**. The Cashier gives a daily bonus and a small refill for players who go broke.
+- **Titles**: shown on your profile card, the leaderboards and at the poker table
+- **Card backs**: the face-down cards in blackjack and poker
+- **Table felts**: the cloth on your blackjack and poker tables
+- **VIP Lounge Pass** (10,000 chips, one-time)
 
-The whole map is built by script when the server starts, so there's nothing to model by hand.
+There are also **global leaderboards** for Most Chips and Biggest Win, saved across every server. Every game has **sound effects**, and there's optional lounge music.
 
 ## Run it in Roblox Studio
 
@@ -34,7 +41,7 @@ If you change any code under `src/`, rebuild it with `python3 tools/build_place.
    rojo serve
    ```
 
-3. In Studio, open a new **Baseplate** place, open the Rojo plugin and press **Connect**.
+3. In Studio, open a new place, open the Rojo plugin and press **Connect**.
 4. Press **Play**.
 
 Or build a place file and open it directly:
@@ -45,17 +52,18 @@ rojo build -o SapphireCasino.rbxlx
 
 ### Option B: Copy and paste (no tools)
 
-In a new Baseplate place, create these objects in the Explorer and paste in each file's contents. The object name must be the file name without the extension.
+In a new place, create these objects in the Explorer and paste in each file's contents. The object name must be the file name without the extension.
 
 | File | Create in Studio as |
 | --- | --- |
+| `src/first/Loading.client.luau` | a **LocalScript** named `Loading` in `ReplicatedFirst` |
 | `src/shared/*.luau` | **ModuleScripts** inside a **Folder** named `Shared` in `ReplicatedStorage` |
 | `src/server/Main.server.luau` | a **Script** named `Main` inside a **Folder** named `Server` in `ServerScriptService` |
 | other `src/server/*.luau` | **ModuleScripts** in that same `Server` folder |
 | `src/client/Main.client.luau` | a **LocalScript** named `Main` inside a **Folder** named `Client` in `StarterPlayer > StarterPlayerScripts` |
 | other `src/client/*.luau` | **ModuleScripts** in that same `Client` folder |
 
-The script deletes the default Baseplate and SpawnLocation and builds the casino in their place.
+Players don't get an avatar (the server turns off `CharacterAutoLoads`), so whatever is in Workspace doesn't matter.
 
 ### Saving chips
 
@@ -76,14 +84,25 @@ An empty `Id` turns that sound off. If a sound plays silently, check the Output 
 Items are listed in `Config.Shop.Items`. To add one, copy a line, give it a new unique `Id`, and set the name, price and look:
 
 - **Title:** `Text` and `Color`
-- **Trail:** `Colors`, using the `seq(...)` helper for a gradient
-- **Aura:** `Effect` (one of `Sparkles`, `Glow`, `Smoke`, `Fire` or `Royal`) and `Color`
+- **CardBack:** `Colors` (use the `seq(...)` helper for a gradient), `Accent` (border and icon colour) and `Icon`
+- **Felt:** `Color` (the cloth) and `Rail` (the edge)
 
 Don't change or reuse an existing `Id`, because that's what players' saves remember.
 
-The VIP pass price is on its `vip_lounge` entry. The lounge perks (bar bonus, VIP bet limits) are in `Config.VIP`.
+The server copies what each player has equipped into player attributes (`TitleId`, `CardBack`, `Felt`), and the client draws from those.
 
-**How the VIP door works:** VIP players' characters go in a `VIPPlayer` collision group that passes through the door's `VIPDoor` group. Non-VIPs bump into the door. As a backstop against exploiters, the server also moves anyone without the pass back out of the lounge.
+The VIP pass price is on its `vip_lounge` entry. The lounge perks (bar bonus, VIP bet limits) are in `Config.VIP`, and the high stakes poker tables are `Config.Poker.VIPStakes`. The server checks the pass on every VIP bet, so a hacked client can't open the lounge games.
+
+## Poker
+
+Settings are in `Config.Poker`:
+
+- `Stakes`: the regular tables. Everyone antes the stake. Bets are 1x the stake pre-flop and on the flop, and 2x on the turn and river.
+- `BankrollMultiple`: you need this many times the stake to sit down (25x covers the most a hand can cost).
+- `RaiseCap`: the most raises allowed per betting round.
+- `Bots`: names, avatars and personalities. `Aggression` makes a bot bet and raise more, `Looseness` makes it call more, and `Bluff` is how often it bets with nothing.
+
+The bots estimate their chances by dealing out a few hundred random finishes of the hand, then weigh that against the pot odds. They have bottomless stacks; only your chips move. If you fold, the hand ends right away.
 
 ## Leaderboards
 
@@ -101,24 +120,27 @@ With the default settings:
 | Blackjack | ~99% with good play (3:2, dealer stands on soft 17) |
 | Roulette | 97.3% (single zero) |
 | Electric Derby | 92% (8% house cut on the odds) |
+| Texas Hold'em | No fixed edge: it depends on how well you play against the bots |
 
 ## How it fits together
 
 ```
 src/
+  first/    Loading      the loading screen (ReplicatedFirst)
   shared/   Config (all numbers), Util (formatting, roulette colours)
-  server/   Main         starts everything
-            MapBuilder   builds the plaza, lobby, slots floor, tables and track
+  server/   Main         starts everything, turns avatars off
             Economy      chip balances, DataStore saving, daily bonus/refill
             Leaderboards global Most Chips / Biggest Win boards
-            Shop         Boutique purchases, equipping, titles/trails/auras on characters
-            VIPLounge    VIP door access and keeping non-VIPs out
-            Slots, Blackjack, Roulette, HorseRacing   game logic
+            Shop         Boutique purchases and equipping
+            Slots, Blackjack, Roulette, Poker, HorseRacing   game logic
             Remotes      RemoteEvents/Functions the client uses
-  client/   Main         opens a game window from a ProximityPrompt; spins the gems
+  client/   Main         window manager: one window at a time over the menu
+            MainMenu     home screen, game tiles, profile card
             UIKit, HUD   UI helpers, chip counter, toast messages
+            Cards, Cosmetics   card visuals; equipped title / card back / felt
             Sounds       sound effects, music and mute
-            SlotsUI, BlackjackUI, RouletteUI, RacingUI, CashierUI, LeaderboardUI, ShopUI
+            SlotsUI, BlackjackUI, RouletteUI, PokerUI, RacingUI,
+            CashierUI, LeaderboardUI, ShopUI, VIPUI
 ```
 
 The server makes every decision: random results, bet checks, balances and payouts. The client only sends a bet and animates what comes back, so exploiters can't hand themselves wins or chips.
@@ -137,5 +159,5 @@ Roblox's policies change, so check the current [Community Standards](https://en.
 
 - Splitting pairs in blackjack, and shared multiplayer blackjack seats
 - A progressive jackpot pooled across all slot machines
-- Real horse meshes and animated legs
-- More shop items: pets, hats or emotes
+- Multiplayer poker tables with real players
+- More shop items: menu themes, chip designs, slot reel skins

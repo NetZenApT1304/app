@@ -28,7 +28,6 @@ end
 function RouletteUI.new(ctx)
 	local panel = Kit.panel(ctx.Gui, "ROULETTE · SINGLE ZERO", 760, 560, C.Gold)
 	local body = panel.Body
-	local tableModel: Instance? = nil
 	local spinning = false
 
 	type Bet = { Kind: string, Value: number?, Amount: number }
@@ -235,7 +234,7 @@ function RouletteUI.new(ctx)
 		local res
 		local done = false
 		task.spawn(function()
-			res = ctx.Remotes.RouletteSpin:InvokeServer(list, tableModel)
+			res = ctx.Remotes.RouletteSpin:InvokeServer(list)
 			done = true
 		end)
 		local start = os.clock()
@@ -301,9 +300,7 @@ function RouletteUI.new(ctx)
 
 	return {
 		Panel = panel,
-		Open = function(source: Instance?)
-			tableModel = source
-		end,
+		Open = function() end,
 		Busy = function()
 			return spinning
 		end,

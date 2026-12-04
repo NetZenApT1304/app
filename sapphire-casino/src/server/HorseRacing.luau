@@ -1,5 +1,5 @@
 -- Electric horse racing. One shared race for the whole server, on a loop:
--- Betting (place bets at the kiosks) -> Racing (horses run on the track) -> Results (payouts).
+-- Betting -> Racing (progress is streamed to every client's race screen) -> Results (payouts).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -11,13 +11,6 @@ local Remotes = require(script.Parent.Remotes)
 
 local RC = Config.Racing
 local MAX_BETS_PER_RACE = 6
-
-export type TrackRefs = {
-	Horses: { Model },
-	LaneStarts: { CFrame },
-	Length: number,
-	Board: SurfaceGui?,
-}
 
 type HorseInfo = { Name: string, Color: Color3, Odds: number, Chance: number }
 type RaceBet = { Horse: number, Amount: number }
@@ -33,7 +26,6 @@ local state = {
 	Order = nil :: { number }?,
 }
 local bets: { [Player]: { RaceBet } } = {}
-local refs: TrackRefs
 
 local function publicState(player: Player?)
 	local mine = {}
@@ -58,46 +50,6 @@ local function broadcast()
 	end
 end
 
-local function updateBoard()
-	local board = refs.Board
-	if not board then
-		return
-	end
-	local title = board:FindFirstChild("Title") :: TextLabel?
-	if title then
-		local t = math.max(0, math.ceil(state.EndsAt - os.clock()))
-		if state.Phase == "Betting" then
-			title.Text = string.format("RACE %d - BETTING CLOSES IN %ds", state.RaceId, t)
-		elseif state.Phase == "Racing" then
-			title.Text = string.format("RACE %d - AND THEY'RE OFF!", state.RaceId)
-		else
-			local winner = state.Order and state.Horses[state.Order[1]]
-			title.Text = string.format("RACE %d - WINNER: %s", state.RaceId, if winner then winner.Name:upper() else "?")
-		end
-	end
-	for i, horse in state.Horses do
-		local line = board:FindFirstChild("Line" .. i) :: TextLabel?
-		if line then
-			local place = ""
-			if state.Order then
-				local pos = table.find(state.Order, i)
-				place = if pos then "  #" .. pos else ""
-			end
-			line.Text = string.format("%d. %s   x%.1f%s", i, horse.Name, horse.Odds, place)
-			line.TextColor3 = horse.Color
-		end
-	end
-end
-
-local function placeHorses(progress: { number }, time: number)
-	for i, model in refs.Horses do
-		local p = progress[i] or 0
-		-- A little gallop bob while moving
-		local bob = if p > 0 and p < 1 then math.abs(math.sin(time * 14 + i)) * 0.35 else 0
-		model:PivotTo(refs.LaneStarts[i] * CFrame.new(0, bob, -p * refs.Length))
-	end
-end
-
 -- New race: random strengths, odds from those strengths minus the house cut.
 local function setupRace()
 	state.RaceId += 1
@@ -116,9 +68,6 @@ local function setupRace()
 		local odds = math.max(1.2, math.floor((1 - RC.HouseCut) / chance * 10) / 10)
 		state.Horses[i] = { Name = h.Name, Color = h.Color, Odds = odds, Chance = chance }
 	end
-
-	local zeros = table.create(#RC.Horses, 0)
-	placeHorses(zeros, 0)
 end
 
 -- Finishing order: weighted draw without replacement using each horse's chance.
@@ -181,7 +130,6 @@ local function runRace()
 				allIn = false
 			end
 		end
-		placeHorses(progress, elapsed)
 		if elapsed - lastSend > 0.15 then
 			lastSend = elapsed
 			Remotes.Events.RaceProgress:FireAllClients(progress)
@@ -228,7 +176,6 @@ local function loop()
 		state.Phase = "Betting"
 		state.EndsAt = os.clock() + RC.BettingTime
 		while os.clock() < state.EndsAt do
-			updateBoard()
 			broadcast()
 			task.wait(1)
 		end
@@ -236,7 +183,6 @@ local function loop()
 		-- Racing
 		state.Phase = "Racing"
 		state.EndsAt = os.clock() + RC.RaceTime
-		updateBoard()
 		broadcast()
 		local order = runRace()
 
@@ -245,7 +191,6 @@ local function loop()
 		state.Phase = "Results"
 		state.EndsAt = os.clock() + RC.ResultsTime
 		payOut(order)
-		updateBoard()
 		broadcast()
 		task.wait(RC.ResultsTime)
 	end
@@ -255,9 +200,7 @@ function HorseRacing.PublicState(player: Player)
 	return publicState(player)
 end
 
-function HorseRacing.Init(trackRefs: TrackRefs)
-	refs = trackRefs
-
+function HorseRacing.Init()
 	Remotes.Functions.RaceBet.OnServerInvoke = function(player: Player, horse: any, amount: any)
 		if state.Phase ~= "Betting" then
 			return { ok = false, message = "Betting is closed. Wait for the next race." }

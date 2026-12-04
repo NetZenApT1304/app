@@ -10,7 +10,8 @@ import sys
 from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAPPING = [  # (service class, folder name, source dir, parent chain)
+MAPPING = [  # (service class, folder chain, source dir); None = scripts go straight in the service
+    ("ReplicatedFirst", None, "src/first"),
     ("ReplicatedStorage", ["Shared"], "src/shared"),
     ("ServerScriptService", ["Server"], "src/server"),
     ("StarterPlayer", ["StarterPlayerScripts", "Client"], "src/client"),
@@ -57,6 +58,9 @@ def main():
     output = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "SapphireCasino.rbxlx")
     body = item("Workspace", "Workspace")
     for service, chain, src in MAPPING:
+        if chain is None:
+            body += item(service, service, scripts_in(os.path.join(ROOT, src)))
+            continue
         inner = item("Folder", chain[-1], scripts_in(os.path.join(ROOT, src)))
         for name in reversed(chain[:-1]):
             cls = "StarterPlayerScripts" if name == "StarterPlayerScripts" else "Folder"

@@ -6,7 +6,7 @@ local Config = {}
 
 Config.CasinoName = "Sapphire Casino"
 
--- Palette (shared by the map and the UI)
+-- Palette
 Config.Colors = {
 	Sapphire = Color3.fromRGB(15, 82, 186),
 	SapphireLight = Color3.fromRGB(80, 150, 255),
@@ -63,6 +63,22 @@ Config.Roulette = {
 }
 
 -- Electric horse racing
+-- Texas Hold'em against three house players, fixed-limit.
+-- Everyone antes the stake; bets are 1x the stake before the turn and 2x
+-- after it, with at most 3 raises a street. That caps a hand at 25x the stake.
+Config.Poker = {
+	Stakes = { 1, 2, 5, 10, 25, 50, 100, 250, 500 },
+	VIPStakes = { 1000, 2500 },
+	BankrollMultiple = 25, -- chips needed to sit down, as a multiple of the stake
+	RaiseCap = 3,
+	BotThinkTime = 0.7, -- seconds between bot actions on screen
+	Bots = {
+		{ Name = "Lucky Lou", Avatar = "🤠", Aggression = 0.6, Looseness = 0.55, Bluff = 0.08 },
+		{ Name = "Diamond Dana", Avatar = "💃", Aggression = 0.85, Looseness = 0.4, Bluff = 0.12 },
+		{ Name = "Old Sal", Avatar = "🧔", Aggression = 0.35, Looseness = 0.3, Bluff = 0.03 },
+	},
+}
+
 Config.Racing = {
 	MinBet = 1,
 	MaxBet = 5000,
@@ -111,7 +127,7 @@ Config.Sounds = {
 }
 
 -- Shop: cosmetics bought with chips. Prices are in chips.
--- Category is "Title" (text over your head), "Trail" (follows you) or "Aura" (effects around you).
+-- Category is "Title" (shown next to your name), "CardBack" (face-down cards) or "Felt" (your table cloth).
 -- Keep the shop chips-only: never sell chips or these items for Robux (see README).
 local function seq(...: Color3): ColorSequence
 	local colors = { ... }
@@ -126,7 +142,7 @@ local function seq(...: Color3): ColorSequence
 end
 
 Config.Shop = {
-	Categories = { "Title", "Trail", "Aura", "Pass" },
+	Categories = { "Title", "CardBack", "Felt", "Pass" },
 	Items = {
 		-- Titles
 		{ Id = "title_rookie", Category = "Title", Name = "Lucky Rookie", Price = 100, Text = "Lucky Rookie", Color = Color3.fromRGB(200, 230, 255) },
@@ -136,32 +152,27 @@ Config.Shop = {
 		{ Id = "title_legend", Category = "Title", Name = "Jackpot Legend", Price = 20000, Text = "🎰 Jackpot Legend", Color = Color3.fromRGB(255, 90, 200) },
 		{ Id = "title_royalty", Category = "Title", Name = "Sapphire Royalty", Price = 100000, Text = "👑 Sapphire Royalty", Color = Color3.fromRGB(90, 160, 255) },
 
-		-- Trails
-		{ Id = "trail_blue", Category = "Trail", Name = "Neon Blue", Price = 250, Colors = seq(Color3.fromRGB(40, 120, 255)) },
-		{ Id = "trail_ruby", Category = "Trail", Name = "Ruby Streak", Price = 1000, Colors = seq(Color3.fromRGB(255, 40, 70), Color3.fromRGB(120, 0, 30)) },
-		{ Id = "trail_gold", Category = "Trail", Name = "Gold Rush", Price = 3000, Colors = seq(Color3.fromRGB(255, 230, 120), Color3.fromRGB(200, 140, 20)) },
-		{ Id = "trail_vegas", Category = "Trail", Name = "Vegas Lights", Price = 12000, Colors = seq(Color3.fromRGB(255, 60, 200), Color3.fromRGB(60, 140, 255), Color3.fromRGB(255, 220, 60)) },
+		-- Card backs: the face-down cards in blackjack and poker
+		{ Id = "back_ruby", Category = "CardBack", Name = "Ruby Royale", Price = 250, Colors = seq(Color3.fromRGB(200, 25, 50), Color3.fromRGB(110, 0, 25)), Accent = Color3.fromRGB(255, 200, 200), Icon = "♥" },
+		{ Id = "back_emerald", Category = "CardBack", Name = "Emerald Luck", Price = 1000, Colors = seq(Color3.fromRGB(20, 170, 90), Color3.fromRGB(5, 80, 45)), Accent = Color3.fromRGB(200, 255, 210), Icon = "🍀" },
+		{ Id = "back_gold", Category = "CardBack", Name = "Gold Foil", Price = 3000, Colors = seq(Color3.fromRGB(255, 225, 120), Color3.fromRGB(190, 130, 20)), Accent = Color3.fromRGB(120, 70, 0), Icon = "⭐" },
+		{ Id = "back_vegas", Category = "CardBack", Name = "Neon Vegas", Price = 12000, Colors = seq(Color3.fromRGB(255, 60, 200), Color3.fromRGB(60, 140, 255), Color3.fromRGB(255, 220, 60)), Accent = Color3.new(1, 1, 1), Icon = "🎰" },
 		{
-			Id = "trail_rainbow",
-			Category = "Trail",
-			Name = "Rainbow Jackpot",
+			Id = "back_diamond",
+			Category = "CardBack",
+			Name = "Diamond Dust",
 			Price = 40000,
-			Colors = seq(
-				Color3.fromRGB(255, 60, 60),
-				Color3.fromRGB(255, 180, 40),
-				Color3.fromRGB(255, 255, 60),
-				Color3.fromRGB(60, 220, 90),
-				Color3.fromRGB(60, 140, 255),
-				Color3.fromRGB(170, 70, 255)
-			),
+			Colors = seq(Color3.fromRGB(230, 245, 255), Color3.fromRGB(120, 190, 255), Color3.fromRGB(200, 160, 255)),
+			Accent = Color3.fromRGB(40, 60, 140),
+			Icon = "👑",
 		},
 
-		-- Auras
-		{ Id = "aura_sparkle", Category = "Aura", Name = "Lucky Sparkles", Price = 500, Effect = "Sparkles", Color = Color3.fromRGB(255, 230, 120) },
-		{ Id = "aura_glow", Category = "Aura", Name = "Sapphire Glow", Price = 2500, Effect = "Glow", Color = Color3.fromRGB(60, 140, 255) },
-		{ Id = "aura_smoke", Category = "Aura", Name = "Golden Haze", Price = 8000, Effect = "Smoke", Color = Color3.fromRGB(255, 210, 90) },
-		{ Id = "aura_fire", Category = "Aura", Name = "Blue Flames", Price = 25000, Effect = "Fire", Color = Color3.fromRGB(60, 150, 255) },
-		{ Id = "aura_royal", Category = "Aura", Name = "Royal Radiance", Price = 150000, Effect = "Royal", Color = Color3.fromRGB(170, 90, 255) },
+		-- Table felts: the cloth on your blackjack and poker tables
+		{ Id = "felt_midnight", Category = "Felt", Name = "Midnight Blue", Price = 500, Color = Color3.fromRGB(15, 40, 110), Rail = Color3.fromRGB(30, 30, 45) },
+		{ Id = "felt_purple", Category = "Felt", Name = "Royal Purple", Price = 2500, Color = Color3.fromRGB(80, 25, 120), Rail = Color3.fromRGB(200, 160, 60) },
+		{ Id = "felt_crimson", Category = "Felt", Name = "Crimson Velvet", Price = 8000, Color = Color3.fromRGB(130, 15, 30), Rail = Color3.fromRGB(40, 20, 15) },
+		{ Id = "felt_blackgold", Category = "Felt", Name = "Black & Gold", Price = 25000, Color = Color3.fromRGB(22, 22, 26), Rail = Color3.fromRGB(240, 190, 70) },
+		{ Id = "felt_neon", Category = "Felt", Name = "Sapphire Neon", Price = 150000, Color = Color3.fromRGB(10, 60, 170), Rail = Color3.fromRGB(80, 220, 255) },
 
 		-- Passes (bought once, always active)
 		{
@@ -169,7 +180,7 @@ Config.Shop = {
 			Category = "Pass",
 			Name = "VIP Lounge Pass",
 			Price = 10000,
-			Description = "Lifetime entry to the VIP Lounge: Diamond slots (max bet 10K), a high-limit blackjack table (max bet 50K) and 50 free chips a day at the VIP bar.",
+			Description = "Lifetime entry to the VIP Lounge: Diamond slots (max bet 10K), high-limit blackjack (max bet 50K), a high-stakes poker table and 50 free chips a day at the VIP bar.",
 		},
 	},
 }
