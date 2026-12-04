@@ -10,7 +10,7 @@ local player = Players.LocalPlayer
 local remoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 
 local Remotes = {}
-for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "Notify", "RaceState", "RaceProgress" } do
+for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "PvP", "Notify", "RaceState", "RaceProgress", "PvPEvent" } do
 	Remotes[name] = remoteFolder:WaitForChild(name)
 end
 
@@ -60,7 +60,7 @@ local backdrop = Kit.make("TextButton", {
 })
 
 local hud = HUD.new(gui)
-local ctx = { Gui = gui, Remotes = Remotes, HUD = hud, OpenGame = nil :: any }
+local ctx = { Gui = gui, Remotes = Remotes, HUD = hud, OpenGame = nil :: any, LeftRoomId = nil :: number?, LeftAt = 0 }
 
 Remotes.Notify.OnClientEvent:Connect(function(text, kind)
 	hud:Toast(text, kind)
@@ -70,11 +70,17 @@ end)
 local games = {}
 local current = nil
 
-local function close()
+-- `silent` skips the window's OnClose hook (used when the server already
+-- removed us from a PvP table, so there's nothing to leave).
+local function close(silent: boolean?)
 	if current then
-		current.Panel.Frame.Visible = false
+		local window = current
+		window.Panel.Frame.Visible = false
 		current = nil
 		backdrop.Visible = false
+		if window.OnClose and not silent then
+			window.OnClose()
+		end
 	end
 end
 
@@ -107,6 +113,44 @@ games.Cashier = require(script.Parent.CashierUI).new(ctx)
 games.Leaderboard = require(script.Parent.LeaderboardUI).new(ctx)
 games.Shop = require(script.Parent.ShopUI).new(ctx)
 games.VIP = require(script.Parent.VIPUI).new(ctx)
+games.Mode = require(script.Parent.ModeUI).new(ctx)
+games.PvPLobby = require(script.Parent.PvPLobbyUI).new(ctx)
+games.PvPPoker = require(script.Parent.PvPPokerUI).new(ctx)
+games.Duel = require(script.Parent.DuelUI).new(ctx)
+
+-- Player vs player: the server pushes table state, invites and "you left".
+local invitePopup = require(script.Parent.InvitePopup).new(ctx)
+local PVP_WINDOWS = { Poker = "PvPPoker", Duel = "Duel" }
+Remotes.PvPEvent.OnClientEvent:Connect(function(kind, payload)
+	if kind == "Room" then
+		local name = PVP_WINDOWS[payload.Game]
+		local window = name and games[name]
+		if not window then
+			return
+		end
+		if payload.RoomId == ctx.LeftRoomId and os.clock() - (ctx.LeftAt or 0) < 3 then
+			return -- a late update from the table we just left
+		end
+		if current ~= window then
+			if current and current.Busy() then
+				-- Mid-spin elsewhere: the table keeps going; it opens on the next update
+				return
+			end
+			window.Reset()
+			open(name)
+		end
+		window.Update(payload)
+	elseif kind == "Closed" then
+		if current == games.PvPPoker or current == games.Duel then
+			close(true)
+		end
+		if type(payload) == "string" then
+			hud:Toast(payload, "error")
+		end
+	elseif kind == "Invite" then
+		invitePopup.Show(payload)
+	end
+end)
 
 for _, window in games do
 	window.Panel.Close.Activated:Connect(function()

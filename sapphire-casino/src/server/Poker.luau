@@ -717,8 +717,11 @@ function Poker.Init()
 	end)
 end
 
--- Exposed for testing in the command bar.
-Poker._evaluate = evaluate
-Poker._describe = describe
+-- Shared with the player-vs-player tables (PvPPoker).
+Poker.Evaluate = evaluate
+Poker.Describe = describe
+Poker.HandName = handName
+Poker.Shuffled = shuffled
+Poker.Combine = combine
 
 return Poker

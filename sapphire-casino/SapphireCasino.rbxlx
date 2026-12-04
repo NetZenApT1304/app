@@ -325,6 +325,26 @@ Config.Poker = {
 	},
 }
 
+-- Player vs player: real-player Hold'em tables and Blackjack Duels.
+-- Chips just move between players: there's no house cut.
+Config.PvP = {
+	StartDelay = 5, -- seconds between enough players sitting down and the first deal
+	ResultsTime = 6, -- seconds the result stays up before the next hand
+	InviteTimeout = 30,
+	InviteCooldown = 3, -- seconds between invites from one player
+	Poker = {
+		Name = "Hold'em vs Players",
+		Stakes = { 1, 2, 5, 10, 25, 50, 100, 250, 500 },
+		MaxPlayers = 4,
+		TurnTime = 20, -- seconds to act before you auto check / fold
+	},
+	Duel = {
+		Name = "Blackjack Duel",
+		Stakes = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000 },
+		TurnTime = 25, -- seconds per round to hit or stand before you auto-stand
+	},
+}
+
 Config.Racing = {
 	MinBet = 1,
 	MaxBet = 5000,
@@ -478,7 +498,7 @@ return Util
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX19"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX18"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Blackjack</string><ProtectedString name="Source"><![CDATA[-- Blackjack: one private hand per player against the house dealer.
+<Item class="ServerScriptService" referent="RBX22"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX21"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Blackjack</string><ProtectedString name="Source"><![CDATA[-- Blackjack: one private hand per player against the house dealer.
 -- 6-deck shoe, dealer stands on all 17s, blackjack pays 3:2, double on any first two cards.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -1450,6 +1470,7 @@ local Slots = require(script.Parent.Slots)
 local Blackjack = require(script.Parent.Blackjack)
 local Roulette = require(script.Parent.Roulette)
 local Poker = require(script.Parent.Poker)
+local PvP = require(script.Parent.PvP)
 local HorseRacing = require(script.Parent.HorseRacing)
 local Leaderboards = require(script.Parent.Leaderboards)
 local Shop = require(script.Parent.Shop)
@@ -1459,6 +1480,7 @@ Slots.Init()
 Blackjack.Init()
 Roulette.Init()
 Poker.Init()
+PvP.Init()
 HorseRacing.Init()
 Leaderboards.Init()
 Shop.Init()
@@ -2194,17 +2216,1106 @@ function Poker.Init()
 	end)
 end
 
--- Exposed for testing in the command bar.
-Poker._evaluate = evaluate
-Poker._describe = describe
+-- Shared with the player-vs-player tables (PvPPoker).
+Poker.Evaluate = evaluate
+Poker.Describe = describe
+Poker.HandName = handName
+Poker.Shuffled = shuffled
+Poker.Combine = combine
 
 return Poker
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Remotes</string><ProtectedString name="Source"><![CDATA[-- Creates every RemoteEvent / RemoteFunction the client talks to.
+<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">PvP</string><ProtectedString name="Source"><![CDATA[-- Player vs player rooms: Quick Match, friend invites, and the loop that
+-- drives every table. The rules of each game live in an engine module
+-- (PvPPoker, PvPDuel); this module seats players, moves them between rooms
+-- and sends each player their own view of their table.
+--
+-- Remotes:
+--   PvP (function): "QuickMatch" game stake | "Invite" game stake userId |
+--                   "Respond" inviteId accept | "Leave" | "Act" action |
+--                   "Players" | "View"
+--   PvPEvent (server -> client): "Room" view | "Closed" reason | "Invite" info
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local FUNCTIONS = { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Poker" }
-local EVENTS = { "Notify", "RaceState", "RaceProgress" }
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local PV = Config.PvP
+local ENGINES = {
+	Poker = require(script.Parent.PvPPoker),
+	Duel = require(script.Parent.PvPDuel),
+}
+
+local PvP = {}
+
+local rooms: { [number]: any } = {}
+local roomOf: { [Player]: any } = {}
+local invites: { [number]: any } = {}
+local lastInvite: { [Player]: number } = {}
+local nextId = 0
+
+local function fail(message: string)
+	return { ok = false, message = message }
+end
+
+local function send(player: Player, kind: string, payload: any)
+	if player.Parent == Players then
+		Remotes.Events.PvPEvent:FireClient(player, kind, payload)
+	end
+end
+
+local function push(room)
+	for _, p in room.Members do
+		local view = room.Engine.View(room, p)
+		view.Game = room.Game
+		view.Stake = room.Stake
+		view.RoomId = room.Id
+		view.Private = room.Private
+		view.Members = #room.Members
+		send(p, "Room", view)
+	end
+end
+
+local leave -- forward declaration
+
+local function newRoom(gameName: string, stake: number, private: boolean)
+	nextId += 1
+	local room = {
+		Id = nextId,
+		Game = gameName,
+		Stake = stake,
+		Private = private,
+		Members = {} :: { Player },
+		Engine = ENGINES[gameName],
+	}
+	room.Push = function()
+		push(room)
+	end
+	room.Kick = function(player: Player, reason: string?)
+		leave(player, reason)
+	end
+	room.Engine.Setup(room)
+	rooms[room.Id] = room
+	return room
+end
+
+leave = function(player: Player, reason: string?)
+	local room = roomOf[player]
+	if not room then
+		return
+	end
+	roomOf[player] = nil
+	local i = table.find(room.Members, player)
+	if i then
+		table.remove(room.Members, i)
+	end
+	room.Engine.OnLeave(room, player)
+	send(player, "Closed", reason)
+	if #room.Members == 0 then
+		rooms[room.Id] = nil
+	else
+		for _, p in room.Members do
+			Remotes.Toast(p, player.DisplayName .. " left the table", "info")
+		end
+		room.Push()
+	end
+end
+
+local function join(player: Player, room): (boolean, string?)
+	if roomOf[player] == room then
+		return true
+	end
+	if #room.Members >= room.Engine.MaxPlayers then
+		return false, "That table is full"
+	end
+	local need = room.Engine.Bankroll(room.Stake)
+	if Economy.Get(player) < need then
+		return false, "You need " .. Util.FormatChips(need) .. " chips for this table"
+	end
+	leave(player)
+	table.insert(room.Members, player)
+	roomOf[player] = room
+	room.Engine.OnJoin(room, player)
+	for _, p in room.Members do
+		if p ~= player then
+			Remotes.Toast(p, player.DisplayName .. " sat down", "info")
+		end
+	end
+	room.Push()
+	return true
+end
+
+local function validGame(gameName: any, stake: any): boolean
+	local def = type(gameName) == "string" and ENGINES[gameName] and PV[gameName]
+	return def ~= nil and def ~= false and table.find(def.Stakes, stake) ~= nil
+end
+
+local actions = {}
+
+function actions.QuickMatch(player: Player, gameName: any, stake: any)
+	if not validGame(gameName, stake) then
+		return fail("Pick a game and stake")
+	end
+	-- An open public table at this stake, fullest first so games start sooner
+	local best = nil
+	for _, room in rooms do
+		if not room.Private and room.Game == gameName and room.Stake == stake and room ~= roomOf[player] and #room.Members < room.Engine.MaxPlayers then
+			if not best or #room.Members > #best.Members then
+				best = room
+			end
+		end
+	end
+	local room = best or newRoom(gameName, stake, false)
+	local ok, reason = join(player, room)
+	if not ok then
+		if #room.Members == 0 then
+			rooms[room.Id] = nil
+		end
+		return fail(reason or "Couldn't join")
+	end
+	return { ok = true, message = if best then "Found a table!" else "Waiting for an opponent..." }
+end
+
+function actions.Invite(player: Player, gameName: any, stake: any, userId: any)
+	local target = type(userId) == "number" and Players:GetPlayerByUserId(userId)
+	if not target or target == player then
+		return fail("That player isn't in this server")
+	end
+	if os.clock() - (lastInvite[player] or 0) < PV.InviteCooldown then
+		return fail("Slow down a little")
+	end
+
+	-- Invite into the table you're at, or open a private one
+	local room = roomOf[player]
+	if not room then
+		if not validGame(gameName, stake) then
+			return fail("Pick a game and stake")
+		end
+		room = newRoom(gameName, stake, true)
+		local ok, reason = join(player, room)
+		if not ok then
+			rooms[room.Id] = nil
+			return fail(reason or "Couldn't open a table")
+		end
+	end
+	if table.find(room.Members, target) then
+		return fail(target.DisplayName .. " is already at your table")
+	end
+	if #room.Members >= room.Engine.MaxPlayers then
+		return fail("Your table is full")
+	end
+	lastInvite[player] = os.clock()
+
+	nextId += 1
+	local invite = { Id = nextId, From = player, To = target, RoomId = room.Id, Expires = os.clock() + PV.InviteTimeout }
+	invites[invite.Id] = invite
+	send(target, "Invite", {
+		Id = invite.Id,
+		From = player.DisplayName,
+		FromUserId = player.UserId,
+		Game = room.Game,
+		GameName = PV[room.Game].Name,
+		Stake = room.Stake,
+		Timeout = PV.InviteTimeout,
+	})
+	return { ok = true, message = "Invite sent to " .. target.DisplayName }
+end
+
+function actions.Respond(player: Player, inviteId: any, accept: any)
+	local invite = invites[inviteId]
+	if not invite or invite.To ~= player then
+		return fail("That invite has expired")
+	end
+	invites[inviteId] = nil
+	local room = rooms[invite.RoomId]
+	if os.clock() > invite.Expires or not room or not table.find(room.Members, invite.From) then
+		return fail("That table has closed")
+	end
+	if accept ~= true then
+		Remotes.Toast(invite.From, player.DisplayName .. " declined your invite", "info")
+		return { ok = true }
+	end
+	local ok, reason = join(player, room)
+	if not ok then
+		Remotes.Toast(invite.From, player.DisplayName .. " couldn't join: " .. (reason or "?"), "error")
+		return fail(reason or "Couldn't join")
+	end
+	return { ok = true, message = "Joined " .. invite.From.DisplayName .. "'s table" }
+end
+
+function actions.Leave(player: Player)
+	leave(player)
+	return { ok = true }
+end
+
+function actions.Act(player: Player, action: any, arg: any)
+	local room = roomOf[player]
+	if not room then
+		return fail("You're not at a table")
+	end
+	if type(action) ~= "string" then
+		return fail("Unknown action")
+	end
+	local ok, reason = room.Engine.Action(room, player, action, arg)
+	if not ok then
+		return fail(reason or "You can't do that")
+	end
+	room.Push()
+	return { ok = true }
+end
+
+-- Everyone else in the server, for the invite list.
+function actions.Players(player: Player)
+	local list = {}
+	for _, p in Players:GetPlayers() do
+		if p ~= player then
+			local room = roomOf[p]
+			table.insert(list, {
+				UserId = p.UserId,
+				Name = p.DisplayName,
+				Busy = room ~= nil and room ~= roomOf[player],
+			})
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.Name:lower() < b.Name:lower()
+	end)
+	return { ok = true, players = list }
+end
+
+function actions.View(player: Player)
+	local room = roomOf[player]
+	if room then
+		room.Push()
+	end
+	return { ok = true, inRoom = room ~= nil }
+end
+
+function PvP.Init()
+	Remotes.Functions.PvP.OnServerInvoke = function(player: Player, action: any, ...)
+		if not Economy.IsReady(player) then
+			return fail("Still loading...")
+		end
+		local handler = type(action) == "string" and actions[action]
+		if not handler then
+			return fail("Unknown action")
+		end
+		return handler(player, ...)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		leave(player)
+		lastInvite[player] = nil
+		for id, invite in invites do
+			if invite.From == player or invite.To == player then
+				invites[id] = nil
+			end
+		end
+	end)
+
+	-- One loop drives every table: countdowns, turn timers, next hands.
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			local now = os.clock()
+			for _, room in rooms do
+				local ok, err = pcall(room.Engine.Tick, room, now)
+				if not ok then
+					warn("[Sapphire] PvP table error:", err)
+				end
+			end
+			for id, invite in invites do
+				if now > invite.Expires then
+					invites[id] = nil
+				end
+			end
+		end
+	end)
+end
+
+return PvP
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">PvPDuel</string><ProtectedString name="Source"><![CDATA[-- Blackjack Duel: two players, no dealer. Both put the stake in the pot and
+-- get two cards, then hit or stand at the same time (you see your rival's
+-- first card only). Closest to 21 without busting takes the whole pot. A
+-- natural blackjack beats any other 21; both bust or a tie is a push.
+-- After each round the next one starts automatically until someone leaves.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Poker = require(script.Parent.Poker)
+
+local PV = Config.PvP
+local DC = PV.Duel
+
+local Engine = {
+	MinPlayers = 2,
+	MaxPlayers = 2,
+}
+
+function Engine.Bankroll(stake: number): number
+	return stake
+end
+
+local function total(hand): number
+	local sum, aces = 0, 0
+	for _, c in hand do
+		if c.Rank == "A" then
+			sum += 1
+			aces += 1
+		elseif c.Rank == "J" or c.Rank == "Q" or c.Rank == "K" then
+			sum += 10
+		else
+			sum += tonumber(c.Rank) :: number
+		end
+	end
+	if aces > 0 and sum + 10 <= 21 then
+		sum += 10
+	end
+	return sum
+end
+
+local function natural(hand): boolean
+	return #hand == 2 and total(hand) == 21
+end
+
+function Engine.Setup(room)
+	room.Phase = "Waiting" -- Waiting | Starting | Playing | Results
+	room.Seats = {} -- [1..2]
+	room.Deck = {}
+	room.Pot = 0
+	room.Round = 0
+	room.Deadline = 0
+	room.StartsAt = 0
+	room.ResultsUntil = 0
+	room.Result = nil
+	room.Winner = 0
+end
+
+local function seatOf(room, player: Player): number?
+	for i = 1, 2 do
+		if room.Seats[i] and room.Seats[i].Player == player then
+			return i
+		end
+	end
+	return nil
+end
+
+local function bothSeated(room): boolean
+	return room.Seats[1] ~= nil and room.Seats[2] ~= nil
+end
+
+function Engine.OnJoin(room, player: Player)
+	for i = 1, 2 do
+		if not room.Seats[i] then
+			room.Seats[i] = { Player = player, Hand = {}, Done = false, InHand = false, Status = "" }
+			return
+		end
+	end
+end
+
+local function finish(room, winner: number, text: string)
+	room.Phase = "Results"
+	room.ResultsUntil = os.clock() + PV.ResultsTime
+	room.Winner = winner
+	room.Result = text
+	if winner > 0 then
+		local s = room.Seats[winner]
+		if s then
+			Economy.Credit(s.Player, room.Pot)
+			Economy.RecordWin(s.Player, room.Pot, room.Stake)
+		end
+	else
+		-- Push: everyone in the hand gets their stake back
+		for i = 1, 2 do
+			local s = room.Seats[i]
+			if s and s.InHand then
+				Economy.Credit(s.Player, room.Stake)
+			end
+		end
+	end
+end
+
+local function resolve(room)
+	local a, b = room.Seats[1], room.Seats[2]
+	if not a or not b then
+		return
+	end
+	local ta, tb = total(a.Hand), total(b.Hand)
+	local bustA, bustB = ta > 21, tb > 21
+	for _, s in { a, b } do
+		local t = total(s.Hand)
+		s.Status = if t > 21 then "Bust (" .. t .. ")" elseif natural(s.Hand) then "Blackjack!" else tostring(t)
+	end
+	local pot = Util.FormatChips(room.Pot)
+	if bustA and bustB then
+		finish(room, 0, "Both bust. Push, stakes returned.")
+	elseif bustA then
+		finish(room, 2, b.Player.DisplayName .. " wins " .. pot .. "!")
+	elseif bustB then
+		finish(room, 1, a.Player.DisplayName .. " wins " .. pot .. "!")
+	elseif ta ~= tb then
+		local w = if ta > tb then 1 else 2
+		finish(room, w, room.Seats[w].Player.DisplayName .. " wins " .. pot .. " with " .. math.max(ta, tb) .. "!")
+	elseif natural(a.Hand) ~= natural(b.Hand) then
+		local w = if natural(a.Hand) then 1 else 2
+		finish(room, w, room.Seats[w].Player.DisplayName .. " wins " .. pot .. " with blackjack!")
+	else
+		finish(room, 0, "Tie at " .. ta .. ". Push, stakes returned.")
+	end
+end
+
+local function checkDone(room)
+	for i = 1, 2 do
+		local s = room.Seats[i]
+		if s and s.InHand and not s.Done then
+			return
+		end
+	end
+	resolve(room)
+end
+
+local function startRound(room)
+	local broke = {}
+	for i = 1, 2 do
+		local s = room.Seats[i]
+		s.Hand, s.Done, s.InHand, s.Status = {}, false, false, ""
+		if Economy.TryDebit(s.Player, room.Stake) then
+			s.InHand = true
+		else
+			table.insert(broke, s.Player)
+		end
+	end
+	if #broke > 0 then
+		for i = 1, 2 do
+			local s = room.Seats[i]
+			if s.InHand then
+				Economy.Credit(s.Player, room.Stake)
+				s.InHand = false
+			end
+		end
+		room.Phase = "Waiting"
+		for _, p in broke do
+			room.Kick(p, "You need " .. Util.FormatChips(room.Stake) .. " chips for this duel")
+		end
+		return
+	end
+
+	room.Round += 1
+	room.Phase = "Playing"
+	room.Pot = room.Stake * 2
+	room.Result = nil
+	room.Winner = 0
+	room.Deck = Poker.Shuffled()
+	room.Deadline = os.clock() + DC.TurnTime
+	for i = 1, 2 do
+		local s = room.Seats[i]
+		s.Hand = { table.remove(room.Deck), table.remove(room.Deck) }
+		if total(s.Hand) == 21 then
+			s.Done = true
+			s.Status = "Stands"
+		end
+	end
+	checkDone(room)
+end
+
+function Engine.OnLeave(room, player: Player)
+	local i = seatOf(room, player)
+	if not i then
+		return
+	end
+	local s = room.Seats[i]
+	room.Seats[i] = nil
+	if room.Phase == "Playing" and s.InHand then
+		-- Walking out forfeits: the rival takes the pot
+		local other = room.Seats[3 - i]
+		if other then
+			finish(room, 3 - i, player.DisplayName .. " left. " .. other.Player.DisplayName .. " wins " .. Util.FormatChips(room.Pot) .. "!")
+		end
+	end
+	if room.Phase == "Starting" then
+		room.Phase = "Waiting"
+	end
+end
+
+function Engine.Action(room, player: Player, action: string): (boolean, string?)
+	local i = seatOf(room, player)
+	local s = i and room.Seats[i]
+	if not s or room.Phase ~= "Playing" or not s.InHand then
+		return false, "No round in play"
+	end
+	if s.Done then
+		return false, "You're done this round. Waiting for your rival."
+	end
+	if action == "Hit" then
+		table.insert(s.Hand, table.remove(room.Deck))
+		local t = total(s.Hand)
+		if t >= 21 then
+			s.Done = true
+			s.Status = if t > 21 then "Bust!" else "21!"
+		end
+	elseif action == "Stand" then
+		s.Done = true
+		s.Status = "Stands"
+	else
+		return false, "Unknown action"
+	end
+	checkDone(room)
+	return true
+end
+
+function Engine.Tick(room, now: number)
+	local phase = room.Phase
+	if phase == "Waiting" then
+		if bothSeated(room) then
+			room.Phase = "Starting"
+			room.StartsAt = now + PV.StartDelay
+			room.Push()
+		end
+	elseif phase == "Starting" then
+		if not bothSeated(room) then
+			room.Phase = "Waiting"
+			room.Push()
+		elseif now >= room.StartsAt then
+			startRound(room)
+			room.Push()
+		end
+	elseif phase == "Playing" then
+		if now >= room.Deadline then
+			for i = 1, 2 do
+				local s = room.Seats[i]
+				if s and s.InHand and not s.Done then
+					s.Done = true
+					s.Status = "Stands (time)"
+				end
+			end
+			checkDone(room)
+			room.Push()
+		end
+	elseif phase == "Results" then
+		if now >= room.ResultsUntil then
+			room.Phase = "Waiting" -- Tick starts the rematch countdown if both are still here
+			room.Push()
+		end
+	end
+end
+
+local function cardsFor(hand, hideAfterFirst: boolean)
+	local out = {}
+	for k, c in hand do
+		if hideAfterFirst and k > 1 then
+			table.insert(out, { Rank = "?", Suit = "" })
+		else
+			table.insert(out, { Rank = c.Rank, Suit = c.Suit })
+		end
+	end
+	return out
+end
+
+function Engine.View(room, viewer: Player)
+	local mySeat = seatOf(room, viewer) or 0
+	local now = os.clock()
+	local function seatView(i: number, isMe: boolean)
+		local s = room.Seats[i]
+		if not s then
+			return { Empty = true }
+		end
+		local reveal = isMe or room.Phase == "Results"
+		local title = s.Player:GetAttribute("TitleId")
+		return {
+			Name = s.Player.DisplayName,
+			UserId = s.Player.UserId,
+			Title = if type(title) == "string" then title else nil,
+			Cards = cardsFor(s.Hand, not reveal),
+			Total = if reveal and #s.Hand > 0 then total(s.Hand) else nil,
+			Done = s.Done,
+			InHand = s.InHand,
+			-- Your rival's bust stays secret until the reveal
+			Status = if reveal then s.Status elseif s.Done then "Stands" elseif s.InHand then "Thinking..." else "",
+		}
+	end
+	local me = room.Seats[mySeat]
+	return {
+		ok = true,
+		Phase = room.Phase,
+		Round = room.Round,
+		Pot = room.Pot,
+		Me = seatView(mySeat, true),
+		Rival = seatView(3 - mySeat, false),
+		CanAct = room.Phase == "Playing" and me ~= nil and me.InHand and not me.Done,
+		Result = room.Result,
+		Won = room.Phase == "Results" and room.Winner == mySeat,
+		Push = room.Phase == "Results" and room.Winner == 0,
+		TimeLeft = if room.Phase == "Playing"
+			then math.max(0, room.Deadline - now)
+			elseif room.Phase == "Starting" then math.max(0, room.StartsAt - now)
+			elseif room.Phase == "Results" then math.max(0, room.ResultsUntil - now)
+			else 0,
+	}
+end
+
+return Engine
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">PvPPoker</string><ProtectedString name="Source"><![CDATA[-- Hold'em between real players (2 to Config.PvP.Poker.MaxPlayers), fixed-limit
+-- with antes, the same structure as the house game: bets are 1x the stake
+-- on the first two streets and 2x on the turn and river, max 3 raises a street.
+-- Each player has Config.PvP.Poker.TurnTime seconds to act, then they
+-- check if they can, or fold. The pot goes to the best hand; no house cut.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Poker = require(script.Parent.Poker)
+
+local PV = Config.PvP
+local PP = PV.Poker
+local MAX = PP.MaxPlayers
+
+local Engine = {
+	MinPlayers = 2,
+	MaxPlayers = MAX,
+}
+
+function Engine.Bankroll(stake: number): number
+	return stake * Config.Poker.BankrollMultiple
+end
+
+function Engine.Setup(room)
+	room.Phase = "Waiting" -- Waiting | Starting | Playing | Results
+	room.Seats = {} -- [1..MAX] = seat or nil
+	room.Board = {}
+	room.Deck = {}
+	room.Pot = 0
+	room.Dealer = 0
+	room.HandId = 0
+	room.Street = ""
+	room.CurrentBet = 0
+	room.Raises = 0
+	room.ToAct = 0
+	room.NeedAct = {}
+	room.Deadline = 0
+	room.StartsAt = 0
+	room.ResultsUntil = 0
+	room.Revealed = false
+	room.Result = nil
+end
+
+local function seatOf(room, player: Player): number?
+	for i = 1, MAX do
+		local s = room.Seats[i]
+		if s and s.Player == player then
+			return i
+		end
+	end
+	return nil
+end
+
+local function seatedCount(room): number
+	local n = 0
+	for i = 1, MAX do
+		if room.Seats[i] then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function activeCount(room): number
+	local n = 0
+	for i = 1, MAX do
+		local s = room.Seats[i]
+		if s and s.InHand and not s.Folded then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function nextSeat(room, from: number, needsAction: boolean): number?
+	for step = 1, MAX do
+		local i = (from - 1 + step) % MAX + 1
+		local s = room.Seats[i]
+		if s and s.InHand and not s.Folded and (not needsAction or room.NeedAct[i]) then
+			return i
+		end
+	end
+	return nil
+end
+
+local function betSize(room): number
+	return if room.Street == "Preflop" or room.Street == "Flop" then room.Stake else room.Stake * 2
+end
+
+function Engine.OnJoin(room, player: Player)
+	for i = 1, MAX do
+		if not room.Seats[i] then
+			room.Seats[i] = {
+				Player = player,
+				Hole = {},
+				InHand = false,
+				Folded = true,
+				Bet = 0,
+				Total = 0,
+				LastAction = if room.Phase == "Playing" then "Joins next hand" else "",
+			}
+			return
+		end
+	end
+end
+
+local function settle(room, winners: { number }, reveal: boolean, how: string?)
+	room.Phase = "Results"
+	room.ResultsUntil = os.clock() + PV.ResultsTime
+	room.Revealed = reveal
+	room.ToAct = 0
+	local share = math.floor(room.Pot / #winners)
+	local names = {}
+	for _, i in winners do
+		local s = room.Seats[i]
+		if s then
+			table.insert(names, s.Player.DisplayName)
+			s.Won = share
+			Economy.Credit(s.Player, share)
+			if share > s.Total then
+				Economy.RecordWin(s.Player, share, s.Total)
+			end
+		end
+	end
+	local who = table.concat(names, " & ")
+	if #winners > 1 then
+		room.Result = "Split pot: " .. who .. (if how then " (" .. how .. ")" else "")
+	else
+		room.Result = who .. " wins " .. Util.FormatChips(room.Pot) .. (if how then " with " .. how else "")
+	end
+end
+
+local function showdown(room)
+	local best, winners = -1, {}
+	for i = 1, MAX do
+		local s = room.Seats[i]
+		if s and s.InHand and not s.Folded then
+			local cards = Poker.Combine(s.Hole, room.Board)
+			local value = Poker.Evaluate(cards)
+			s.LastAction = Poker.HandName(cards)
+			if value > best then
+				best, winners = value, { i }
+			elseif value == best then
+				table.insert(winners, i)
+			end
+		end
+	end
+	settle(room, winners, true, room.Seats[winners[1]].LastAction)
+end
+
+local function startStreet(room, street: string)
+	room.Street = street
+	room.CurrentBet = 0
+	room.Raises = 0
+	table.clear(room.NeedAct)
+	for i = 1, MAX do
+		local s = room.Seats[i]
+		if s and s.InHand then
+			s.Bet = 0
+			if not s.Folded then
+				room.NeedAct[i] = true
+				s.LastAction = ""
+			end
+		end
+	end
+	local deal = if street == "Flop" then 3 elseif street == "Turn" or street == "River" then 1 else 0
+	for _ = 1, deal do
+		table.insert(room.Board, table.remove(room.Deck))
+	end
+	room.ToAct = nextSeat(room, room.Dealer, true) or 0
+	room.Deadline = os.clock() + PP.TurnTime
+end
+
+local NEXT_STREET = { Preflop = "Flop", Flop = "Turn", Turn = "River" }
+
+local function advance(room, actor: number)
+	if activeCount(room) <= 1 then
+		local winner = nextSeat(room, actor, false)
+		if winner then
+			settle(room, { winner }, false, nil)
+		else
+			room.Phase = "Results"
+			room.ResultsUntil = os.clock() + PV.ResultsTime
+			room.Result = "Everyone left the hand"
+		end
+		return
+	end
+	local nextToAct = nextSeat(room, actor, true)
+	if nextToAct then
+		room.ToAct = nextToAct
+		room.Deadline = os.clock() + PP.TurnTime
+		return
+	end
+	local following = NEXT_STREET[room.Street]
+	if following then
+		startStreet(room, following)
+	else
+		showdown(room)
+	end
+end
+
+local function act(room, i: number, action: string): (boolean, string?)
+	local s = room.Seats[i]
+	local toCall = room.CurrentBet - s.Bet
+	if (action == "Bet" or action == "Raise") and room.CurrentBet > 0 and room.Raises >= Config.Poker.RaiseCap then
+		action = "Call"
+	end
+	if action == "Check" and toCall > 0 then
+		return false, "You can't check: call, raise or fold"
+	end
+
+	local pay, text = 0, ""
+	if action == "Fold" then
+		s.Folded = true
+		text = "Fold"
+	elseif action == "Check" or action == "Call" then
+		pay = toCall
+		text = if toCall == 0 then "Check" else "Call " .. Util.FormatChips(toCall)
+	elseif action == "Bet" or action == "Raise" then
+		local raising = room.CurrentBet > 0
+		local newBet = room.CurrentBet + betSize(room)
+		pay = newBet - s.Bet
+		text = (if raising then "Raise to " else "Bet ") .. Util.FormatChips(newBet)
+	else
+		return false, "Unknown action"
+	end
+
+	if pay > 0 then
+		if not Economy.TryDebit(s.Player, pay) then
+			return false, "Not enough chips. Fold, or top up at Free Chips."
+		end
+		s.Bet += pay
+		s.Total += pay
+		room.Pot += pay
+	end
+	if action == "Bet" or action == "Raise" then
+		if room.CurrentBet > 0 then
+			room.Raises += 1
+		end
+		room.CurrentBet += betSize(room)
+		for j = 1, MAX do
+			local other = room.Seats[j]
+			if j ~= i and other and other.InHand and not other.Folded then
+				room.NeedAct[j] = true
+			end
+		end
+	end
+	room.NeedAct[i] = nil
+	s.LastAction = text
+	advance(room, i)
+	return true
+end
+
+local function startHand(room)
+	local broke = {}
+	local playing = 0
+	for i = 1, MAX do
+		local s = room.Seats[i]
+		if s then
+			s.Hole, s.Bet, s.Total, s.Won = {}, 0, 0, 0
+			s.InHand, s.Folded = false, true
+			s.LastAction = ""
+			if Economy.Get(s.Player) >= Engine.Bankroll(room.Stake) and Economy.TryDebit(s.Player, room.Stake) then
+				s.InHand, s.Folded = true, false
+				s.Total = room.Stake
+				playing += 1
+			else
+				table.insert(broke, s.Player)
+			end
+		end
+	end
+	if playing < 2 then
+		-- Not enough players can cover it: give the antes back
+		for i = 1, MAX do
+			local s = room.Seats[i]
+			if s and s.InHand then
+				Economy.Credit(s.Player, room.Stake)
+				s.InHand, s.Folded, s.Total = false, true, 0
+			end
+		end
+		room.Phase = "Waiting"
+	else
+		room.HandId += 1
+		room.Phase = "Playing"
+		room.Deck = Poker.Shuffled()
+		room.Board = {}
+		room.Revealed = false
+		room.Result = nil
+		room.Pot = room.Stake * playing
+		room.Dealer = nextSeat(room, room.Dealer, false) or 1
+		for i = 1, MAX do
+			local s = room.Seats[i]
+			if s and s.InHand then
+				s.Hole = { table.remove(room.Deck), table.remove(room.Deck) }
+			end
+		end
+		startStreet(room, "Preflop")
+	end
+	for _, p in broke do
+		room.Kick(p, "You need " .. Util.FormatChips(Engine.Bankroll(room.Stake)) .. " chips to stay at this table")
+	end
+end
+
+function Engine.OnLeave(room, player: Player)
+	local i = seatOf(room, player)
+	if not i then
+		return
+	end
+	local s = room.Seats[i]
+	local wasInHand = room.Phase == "Playing" and s.InHand and not s.Folded
+	if wasInHand then
+		s.Folded = true -- their chips stay in the pot
+		room.NeedAct[i] = nil
+	end
+	room.Seats[i] = nil
+	if wasInHand and (room.ToAct == i or activeCount(room) <= 1) then
+		advance(room, i)
+	end
+end
+
+function Engine.Action(room, player: Player, action: string): (boolean, string?)
+	local i = seatOf(room, player)
+	if not i then
+		return false, "You're not seated"
+	end
+	if room.Phase ~= "Playing" or room.ToAct ~= i then
+		return false, "It's not your turn"
+	end
+	return act(room, i, action)
+end
+
+function Engine.Tick(room, now: number)
+	local phase = room.Phase
+	if phase == "Waiting" then
+		if seatedCount(room) >= 2 then
+			room.Phase = "Starting"
+			room.StartsAt = now + PV.StartDelay
+			room.Push()
+		end
+	elseif phase == "Starting" then
+		if seatedCount(room) < 2 then
+			room.Phase = "Waiting"
+			room.Push()
+		elseif now >= room.StartsAt then
+			startHand(room)
+			room.Push()
+		end
+	elseif phase == "Playing" then
+		if now >= room.Deadline then
+			local s = room.Seats[room.ToAct]
+			if s then
+				local ok = act(room, room.ToAct, if room.CurrentBet - s.Bet == 0 then "Check" else "Fold")
+				if not ok then
+					act(room, room.ToAct, "Fold")
+				end
+			else
+				advance(room, room.ToAct)
+			end
+			room.Push()
+		end
+	elseif phase == "Results" then
+		if now >= room.ResultsUntil then
+			room.Phase = "Waiting"
+			room.Push()
+		end
+	end
+end
+
+local function publicCards(cards)
+	local out = {}
+	for _, c in cards do
+		table.insert(out, { Rank = c.Rank, Suit = c.Suit })
+	end
+	return out
+end
+
+function Engine.View(room, viewer: Player)
+	local mySeat = seatOf(room, viewer) or 0
+	local now = os.clock()
+	local seats = {}
+	for i = 1, MAX do
+		local s = room.Seats[i]
+		if not s then
+			seats[i] = { Empty = true }
+		else
+			local cards = {}
+			local live = s.InHand and not s.Folded
+			if i == mySeat or (room.Revealed and live) then
+				cards = publicCards(s.Hole)
+			elseif live then
+				cards = { { Rank = "?", Suit = "" }, { Rank = "?", Suit = "" } }
+			end
+			local title = s.Player:GetAttribute("TitleId")
+			seats[i] = {
+				Name = s.Player.DisplayName,
+				UserId = s.Player.UserId,
+				Title = if type(title) == "string" then title else nil,
+				InHand = s.InHand,
+				Folded = s.Folded,
+				Bet = s.Bet,
+				Total = s.Total,
+				Won = s.Won or 0,
+				LastAction = s.LastAction,
+				Cards = cards,
+			}
+		end
+	end
+
+	local me = room.Seats[mySeat]
+	local options = nil
+	if room.Phase == "Playing" and room.ToAct == mySeat and me then
+		local toCall = room.CurrentBet - me.Bet
+		local canRaise = room.CurrentBet == 0 or room.Raises < Config.Poker.RaiseCap
+		options = {
+			Fold = true,
+			Check = toCall == 0,
+			Call = if toCall > 0 then toCall else nil,
+			Bet = if room.CurrentBet == 0 then betSize(room) else nil,
+			Raise = if room.CurrentBet > 0 and canRaise then room.CurrentBet + betSize(room) else nil,
+		}
+	end
+
+	return {
+		ok = true,
+		Phase = room.Phase,
+		HandId = room.HandId,
+		Street = room.Street,
+		Pot = room.Pot,
+		Board = publicCards(room.Board),
+		Dealer = room.Dealer,
+		ToAct = room.ToAct,
+		MySeat = mySeat,
+		MaxSeats = MAX,
+		Seats = seats,
+		HandName = if me and #me.Hole > 0 then Poker.HandName(Poker.Combine(me.Hole, room.Board)) else nil,
+		Options = options,
+		Result = room.Result,
+		TimeLeft = if room.Phase == "Playing"
+			then math.max(0, room.Deadline - now)
+			elseif room.Phase == "Starting" then math.max(0, room.StartsAt - now)
+			elseif room.Phase == "Results" then math.max(0, room.ResultsUntil - now)
+			else 0,
+		TurnTime = PP.TurnTime,
+	}
+end
+
+return Engine
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Remotes</string><ProtectedString name="Source"><![CDATA[-- Creates every RemoteEvent / RemoteFunction the client talks to.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local FUNCTIONS = { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Poker", "PvP" }
+local EVENTS = { "Notify", "RaceState", "RaceProgress", "PvPEvent" }
 
 local folder = Instance.new("Folder")
 folder.Name = "Remotes"
@@ -2237,7 +3348,7 @@ end
 
 return Remotes
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Roulette</string><ProtectedString name="Source"><![CDATA[-- Single-zero roulette. The client sends a list of bets; the server checks
+<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">Roulette</string><ProtectedString name="Source"><![CDATA[-- Single-zero roulette. The client sends a list of bets; the server checks
 -- them, takes the chips, spins, and pays out.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -2379,7 +3490,7 @@ end
 
 return Roulette
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Shop</string><ProtectedString name="Source"><![CDATA[-- The Sapphire Boutique: buy cosmetics with chips and equip them. Everything
+<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Shop</string><ProtectedString name="Source"><![CDATA[-- The Sapphire Boutique: buy cosmetics with chips and equip them. Everything
 -- is on-screen: a title next to your name, the back of your cards, and the
 -- felt on your tables. Purchases are saved with the rest of the player's data
 -- in Economy; what's equipped is mirrored into player attributes
@@ -2487,7 +3598,7 @@ end
 
 return Shop
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Slot machines. The server picks every reel; the client only animates.
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Slot machines. The server picks every reel; the client only animates.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -2580,7 +3691,7 @@ return Slots
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX38"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX37"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX36"><Properties><string name="Name">Client</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">BlackjackUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack window: dealer and player hands, Deal / Hit / Stand / Double.
+<Item class="StarterPlayer" referent="RBX47"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX46"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX45"><Properties><string name="Name">Client</string></Properties><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BlackjackUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack window: dealer and player hands, Deal / Hit / Stand / Double.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -2778,7 +3889,7 @@ end
 
 return BlackjackUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Cards</string><ProtectedString name="Source"><![CDATA[-- Playing card visuals shared by blackjack and poker.
+<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Cards</string><ProtectedString name="Source"><![CDATA[-- Playing card visuals shared by blackjack and poker.
 -- A card is { Rank = "A", Suit = "♠" }; Rank "?" draws the equipped card back.
 local Kit = require(script.Parent.UIKit)
 local Cosmetics = require(script.Parent.Cosmetics)
@@ -2830,7 +3941,7 @@ end
 
 return Cards
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">CashierUI</string><ProtectedString name="Source"><![CDATA[-- Cashier window: free daily chips and a small refill for players who go broke.
+<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">CashierUI</string><ProtectedString name="Source"><![CDATA[-- Cashier window: free daily chips and a small refill for players who go broke.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -2899,7 +4010,7 @@ end
 
 return CashierUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Cosmetics</string><ProtectedString name="Source"><![CDATA[-- Reads the local player's equipped cosmetics (mirrored by the server into the
+<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Cosmetics</string><ProtectedString name="Source"><![CDATA[-- Reads the local player's equipped cosmetics (mirrored by the server into the
 -- TitleId / CardBack / Felt attributes) and turns them into colours.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2951,7 +4062,289 @@ end
 
 return Cosmetics
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- Chip counter (top left) and toast messages (top centre).
+<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">DuelUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack Duel window: your rival's hand on top, yours at the bottom.
+-- Both of you hit or stand at the same time; closest to 21 takes the pot.
+-- Closing the window leaves the duel (forfeiting a round in progress).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+local Cards = require(script.Parent.Cards)
+local Cosmetics = require(script.Parent.Cosmetics)
+local InviteList = require(script.Parent.InviteList)
+
+local C = Kit.Colors
+
+local DuelUI = {}
+
+function DuelUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "⚔ BLACKJACK DUEL ⚔", 640, 560, C.Gold)
+	local body = panel.Body
+	local view = nil
+	local deadline = 0
+	local sending = false
+
+	local railStroke = Kit.stroke(Color3.fromRGB(90, 50, 25), 6)
+	local felt = Kit.make("Frame", {
+		BackgroundColor3 = C.Felt,
+		Size = UDim2.new(1, 0, 0, 330),
+		Parent = body,
+	}, { Kit.corner(16), railStroke })
+	local function paintFelt()
+		local look = Cosmetics.Felt()
+		felt.BackgroundColor3 = look.Color
+		railStroke.Color = look.Rail
+	end
+	paintFelt()
+
+	local function side(y: number)
+		local avatar = Kit.make("ImageLabel", {
+			BackgroundColor3 = C.SapphireDark,
+			Size = UDim2.fromOffset(26, 26),
+			Position = UDim2.fromOffset(12, y),
+			Parent = felt,
+		}, { Kit.corner(13) })
+		local name = Kit.label("", {
+			Size = UDim2.new(0.6, -50, 0, 24),
+			Position = UDim2.fromOffset(46, y + 1),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			RichText = true,
+			Font = Kit.TitleFont,
+			MaxTextSize = 20,
+			Parent = felt,
+		})
+		local status = Kit.label("", {
+			Size = UDim2.new(0.4, -12, 0, 24),
+			Position = UDim2.new(0.6, 0, 0, y + 1),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextColor3 = C.Gold,
+			MaxTextSize = 20,
+			Parent = felt,
+		})
+		local row = Kit.make("Frame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, -20, 0, 88),
+			Position = UDim2.fromOffset(10, y + 30),
+			Parent = felt,
+		}, {
+			Kit.make("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				Padding = UDim.new(0, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		return { Avatar = avatar, Name = name, Status = status, Row = row, UserId = 0 }
+	end
+	local rival = side(8)
+	local me = side(196)
+
+	local potLabel = Kit.label("", {
+		Size = UDim2.new(1, 0, 0, 28),
+		Position = UDim2.fromOffset(0, 134),
+		TextColor3 = C.Gold,
+		Font = Kit.TitleFont,
+		MaxTextSize = 26,
+		Parent = felt,
+	})
+	local timerLabel = Kit.label("", {
+		Size = UDim2.new(1, 0, 0, 20),
+		Position = UDim2.fromOffset(0, 164),
+		TextColor3 = C.White,
+		MaxTextSize = 16,
+		Parent = felt,
+	})
+
+	local banner = Kit.label("", {
+		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(0, 338),
+		MaxTextSize = 22,
+		Parent = body,
+	})
+
+	local function send(action: string)
+		if sending then
+			return
+		end
+		sending = true
+		local res = ctx.Remotes.PvP:InvokeServer("Act", action)
+		sending = false
+		if not res or not res.ok then
+			Sounds.Play("Lose")
+			ctx.HUD:Toast(if res then res.message else "Something went wrong", "error")
+		end
+	end
+	local hit = Kit.button("HIT", Color3.fromRGB(30, 140, 70), function()
+		task.spawn(send, "Hit")
+	end, { Size = UDim2.new(0.5, -6, 0, 52), Position = UDim2.fromOffset(0, 378), Font = Kit.TitleFont, Parent = body })
+	local stand = Kit.button("STAND", C.Red, function()
+		task.spawn(send, "Stand")
+	end, { Size = UDim2.new(0.5, -6, 0, 52), Position = UDim2.new(0.5, 6, 0, 378), Font = Kit.TitleFont, Parent = body })
+
+	local invites = InviteList.new(ctx, body, function()
+		return "Duel", view and view.Stake or 1
+	end, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 40),
+		Size = UDim2.fromOffset(420, 280),
+		Visible = false,
+		ZIndex = 5,
+	})
+	local inviteButton = Kit.button("➕ INVITE A FRIEND", C.Sapphire, function()
+		invites.Frame.Visible = not invites.Frame.Visible
+		if invites.Frame.Visible then
+			invites.Refresh()
+		end
+	end, { Size = UDim2.new(1, 0, 0, 52), Position = UDim2.fromOffset(0, 378), Font = Kit.TitleFont, Visible = false, Parent = body })
+
+	Kit.label("No dealer: closest to 21 wins the pot · Natural blackjack beats any other 21 · Ties and double busts push", {
+		Size = UDim2.new(1, 0, 0, 18),
+		Position = UDim2.fromOffset(0, 440),
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 14,
+		Parent = body,
+	})
+
+	local function drawSide(s, info)
+		for _, child in s.Row:GetChildren() do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+		if info.Empty then
+			s.Name.Text = "Waiting for a rival..."
+			s.Status.Text = ""
+			s.Avatar.Image = ""
+			s.UserId = 0
+			return
+		end
+		local title = Cosmetics.Title(info.Title or false)
+		local who = if info.UserId == Players.LocalPlayer.UserId then "You" else info.Name
+		s.Name.Text = if title then string.format('%s <font color="#%s">%s</font>', who, title.Color:ToHex(), title.Text) else who
+		local status = info.Status or ""
+		if info.Total and not status:find("%(") and status ~= tostring(info.Total) then
+			status = (if status == "" then "" else status .. "  ") .. "(" .. info.Total .. ")"
+		end
+		s.Status.Text = status
+		s.Status.TextColor3 = if info.Total and info.Total > 21 then Color3.fromRGB(255, 120, 120) else C.Gold
+		for i, card in info.Cards do
+			Cards.make(card, s.Row, i)
+		end
+		if s.UserId ~= info.UserId then
+			s.UserId = info.UserId
+			s.Avatar.Image = ""
+			task.spawn(function()
+				local ok, image = pcall(function()
+					return Players:GetUserThumbnailAsync(info.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+				end)
+				if ok and s.UserId == info.UserId then
+					s.Avatar.Image = image
+				end
+			end)
+		end
+	end
+
+	local function playSounds(old, v)
+		if not old or old.RoomId ~= v.RoomId then
+			return
+		end
+		if v.Round ~= old.Round then
+			for k = 0, 3 do
+				task.delay(k * 0.1, Sounds.Play, "Card")
+			end
+		elseif not v.Me.Empty and not old.Me.Empty and #v.Me.Cards > #old.Me.Cards then
+			Sounds.Play("Card")
+		end
+		if not v.Rival.Empty and not old.Rival.Empty and v.Rival.Status ~= old.Rival.Status and v.Rival.Status == "Stands" then
+			Sounds.Play("Click")
+		end
+		if v.Phase == "Results" and old.Phase ~= "Results" then
+			Sounds.Play(if v.Won then "BigWin" elseif v.Push then "Chip" else "Lose")
+		end
+	end
+
+	local function render(v)
+		playSounds(view, v)
+		view = v
+		deadline = os.clock() + (v.TimeLeft or 0)
+		drawSide(rival, v.Rival)
+		drawSide(me, v.Me)
+		potLabel.Text = if v.Phase == "Playing" or v.Phase == "Results"
+			then "POT 💎 " .. Util.FormatChips(v.Pot)
+			else "STAKE 💎 " .. Util.FormatChips(v.Stake)
+		local waitingAlone = v.Rival.Empty
+		inviteButton.Visible = waitingAlone
+		hit.Visible = not waitingAlone
+		stand.Visible = not waitingAlone
+		if not waitingAlone then
+			invites.Frame.Visible = false
+		end
+		Kit.setEnabled(hit, v.CanAct)
+		Kit.setEnabled(stand, v.CanAct)
+	end
+
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			local v = view
+			if v and panel.Frame.Visible then
+				local left = math.max(0, math.ceil(deadline - os.clock()))
+				banner.TextColor3 = C.White
+				timerLabel.Text = ""
+				if v.Phase == "Waiting" then
+					banner.Text = if v.Rival.Empty then "Waiting for an opponent. Invite a friend!" else "Getting ready..."
+				elseif v.Phase == "Starting" then
+					banner.Text = (if v.Round > 0 then "Rematch" else "Duel starts") .. " in " .. left .. "..."
+				elseif v.Phase == "Playing" then
+					timerLabel.Text = "⏱ " .. left .. "s"
+					timerLabel.TextColor3 = if left <= 5 then Color3.fromRGB(255, 120, 120) else C.White
+					banner.Text = if v.CanAct then "Hit or stand?" else "Waiting for your rival..."
+				elseif v.Phase == "Results" then
+					banner.TextColor3 = if v.Won then C.Gold elseif v.Push then C.White else Color3.fromRGB(255, 140, 140)
+					banner.Text = v.Result or ""
+				end
+			end
+		end
+	end)
+
+	Cosmetics.OnChanged(function()
+		paintFelt()
+		if view then
+			render(view)
+		end
+	end)
+
+	return {
+		Panel = panel,
+		Open = function()
+			paintFelt()
+			invites.Frame.Visible = false
+		end,
+		Update = function(v)
+			render(v)
+		end,
+		Reset = function()
+			view = nil
+		end,
+		OnClose = function()
+			-- Updates already on their way must not reopen the window
+			ctx.LeftRoomId = view and view.RoomId
+			ctx.LeftAt = os.clock()
+			task.spawn(function()
+				ctx.Remotes.PvP:InvokeServer("Leave")
+			end)
+		end,
+		Busy = function()
+			return false
+		end,
+	}
+end
+
+return DuelUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- Chip counter (top left) and toast messages (top centre).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -3112,7 +4505,236 @@ end
 
 return HUD
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">LeaderboardUI</string><ProtectedString name="Source"><![CDATA[-- Leaderboard window: global top players for Most Chips and Biggest Win.
+<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">InviteList</string><ProtectedString name="Source"><![CDATA[-- A scrolling list of the other players in this server, each with an INVITE
+-- button. Used by the vs-players lobby and inside PvP tables.
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+
+local InviteList = {}
+
+-- getChoice() returns the game and stake to invite to (ignored by the server
+-- when you're already at a table: it invites to that table).
+function InviteList.new(ctx, parent: Instance, getChoice: () -> (string, number), props: { [string]: any })
+	local frame = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		Parent = parent,
+	}, { Kit.corner(10), Kit.stroke(C.Sapphire, 1.5) })
+	for k, v in props do
+		(frame :: any)[k] = v
+	end
+
+	Kit.label("✉ INVITE A FRIEND", {
+		Size = UDim2.new(1, -110, 0, 26),
+		Position = UDim2.fromOffset(10, 6),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.Gold,
+		Font = Kit.TitleFont,
+		MaxTextSize = 20,
+		Parent = frame,
+	})
+	local list = Kit.make("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(8, 38),
+		Size = UDim2.new(1, -16, 1, -46),
+		ScrollBarThickness = 6,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Parent = frame,
+	}, { Kit.make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	local empty = Kit.label("Nobody else is in this server yet. Tell your friends to join, then press ↻.", {
+		Size = UDim2.new(1, -20, 0, 50),
+		Position = UDim2.fromOffset(10, 50),
+		TextWrapped = true,
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 16,
+		Visible = false,
+		Parent = frame,
+	})
+
+	local loading = false
+	local function refresh()
+		if loading then
+			return
+		end
+		loading = true
+		local result = ctx.Remotes.PvP:InvokeServer("Players")
+		loading = false
+		for _, child in list:GetChildren() do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+		local players = result and result.players or {}
+		empty.Visible = #players == 0
+		for i, p in players do
+			local row = Kit.make("Frame", {
+				BackgroundColor3 = if i % 2 == 0 then C.Panel else C.PanelLight,
+				Size = UDim2.new(1, -8, 0, 40),
+				LayoutOrder = i,
+				Parent = list,
+			}, { Kit.corner(8) })
+			Kit.label(p.Name .. (if p.Busy then "  ·  at a table" else ""), {
+				Size = UDim2.new(1, -120, 1, -8),
+				Position = UDim2.fromOffset(10, 4),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextColor3 = if p.Busy then Color3.fromRGB(170, 180, 210) else C.White,
+				MaxTextSize = 18,
+				Parent = row,
+			})
+			local btn
+			btn = Kit.button("INVITE", Color3.fromRGB(30, 140, 70), function()
+				local gameName, stake = getChoice()
+				Kit.setEnabled(btn, false)
+				local res = ctx.Remotes.PvP:InvokeServer("Invite", gameName, stake, p.UserId)
+				if res and res.ok then
+					btn.Text = "SENT ✓"
+					ctx.HUD:Toast(res.message, "info")
+				else
+					Kit.setEnabled(btn, true)
+					ctx.HUD:Toast(if res then res.message else "Couldn't send invite", "error")
+					Sounds.Play("Lose")
+				end
+			end, {
+				Size = UDim2.fromOffset(100, 32),
+				Position = UDim2.new(1, -106, 0, 4),
+				Parent = row,
+			})
+		end
+	end
+
+	Kit.button("↻", C.Sapphire, function()
+		task.spawn(refresh)
+	end, {
+		Size = UDim2.fromOffset(36, 28),
+		Position = UDim2.new(1, -44, 0, 6),
+		Parent = frame,
+	})
+
+	return {
+		Frame = frame,
+		Refresh = function()
+			task.spawn(refresh)
+		end,
+	}
+end
+
+return InviteList
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">InvitePopup</string><ProtectedString name="Source"><![CDATA[-- Invite cards that slide in on the right when someone invites you to a
+-- PvP table, with ACCEPT / DECLINE and a countdown bar.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+
+local InvitePopup = {}
+
+function InvitePopup.new(ctx)
+	local stack = Kit.make("Frame", {
+		Name = "Invites",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 100),
+		Size = UDim2.fromOffset(340, 420),
+		Parent = ctx.Gui,
+	}, { Kit.make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	local count = 0
+
+	local function show(info)
+		count += 1
+		Sounds.Play("Coins")
+		local card = Kit.make("Frame", {
+			BackgroundColor3 = C.Panel,
+			Size = UDim2.fromOffset(340, 132),
+			LayoutOrder = count,
+			Parent = stack,
+		}, { Kit.corner(12), Kit.stroke(C.Gold, 2) })
+		local headshot = Kit.make("ImageLabel", {
+			BackgroundColor3 = C.SapphireDark,
+			Size = UDim2.fromOffset(44, 44),
+			Position = UDim2.fromOffset(10, 10),
+			Parent = card,
+		}, { Kit.corner(22) })
+		task.spawn(function()
+			local ok, image = pcall(function()
+				return Players:GetUserThumbnailAsync(info.FromUserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+			end)
+			if ok then
+				headshot.Image = image
+			end
+		end)
+		Kit.label("⚔ " .. info.From .. " invites you!", {
+			Size = UDim2.new(1, -72, 0, 22),
+			Position = UDim2.fromOffset(62, 10),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = C.Gold,
+			Font = Kit.TitleFont,
+			MaxTextSize = 18,
+			Parent = card,
+		})
+		Kit.label(info.GameName .. "  ·  stake 💎" .. Util.FormatChips(info.Stake), {
+			Size = UDim2.new(1, -72, 0, 18),
+			Position = UDim2.fromOffset(62, 34),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			MaxTextSize = 15,
+			Parent = card,
+		})
+
+		local closed = false
+		local function dismiss()
+			if closed then
+				return
+			end
+			closed = true
+			card:Destroy()
+		end
+		local function respond(accept: boolean)
+			if closed then
+				return
+			end
+			dismiss()
+			local res = ctx.Remotes.PvP:InvokeServer("Respond", info.Id, accept)
+			if accept then
+				if res and res.ok then
+					ctx.HUD:Toast(res.message or "Joined!", "win")
+				else
+					ctx.HUD:Toast(if res then res.message else "Couldn't join", "error")
+				end
+			end
+		end
+		Kit.button("ACCEPT", Color3.fromRGB(30, 140, 70), function()
+			task.spawn(respond, true)
+		end, { Size = UDim2.new(0.5, -15, 0, 38), Position = UDim2.fromOffset(10, 66), Font = Kit.TitleFont, Parent = card })
+		Kit.button("DECLINE", C.Red, function()
+			task.spawn(respond, false)
+		end, { Size = UDim2.new(0.5, -15, 0, 38), Position = UDim2.new(0.5, 5, 0, 66), Font = Kit.TitleFont, Parent = card })
+
+		local bar = Kit.make("Frame", {
+			BackgroundColor3 = C.Gold,
+			BorderSizePixel = 0,
+			Position = UDim2.new(0, 10, 1, -16),
+			Size = UDim2.new(1, -20, 0, 6),
+			Parent = card,
+		}, { Kit.corner(3) })
+		TweenService:Create(bar, TweenInfo.new(info.Timeout or 30, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 6) }):Play()
+		Kit.pop(card)
+		task.delay(info.Timeout or 30, dismiss)
+	end
+
+	return { Show = show }
+end
+
+return InvitePopup
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">LeaderboardUI</string><ProtectedString name="Source"><![CDATA[-- Leaderboard window: global top players for Most Chips and Biggest Win.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -3237,7 +4859,7 @@ end
 
 return LeaderboardUI
 ]]></ProtectedString></Properties></Item>
-<Item class="LocalScript" referent="RBX26"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino client entry point. The game is played entirely on screen:
+<Item class="LocalScript" referent="RBX32"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Casino client entry point. The game is played entirely on screen:
 -- a loading screen (ReplicatedFirst), then the main menu, from which each
 -- game opens in its own window. Closing a window returns to the menu.
 local Players = game:GetService("Players")
@@ -3249,7 +4871,7 @@ local player = Players.LocalPlayer
 local remoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 
 local Remotes = {}
-for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "Notify", "RaceState", "RaceProgress" } do
+for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "PvP", "Notify", "RaceState", "RaceProgress", "PvPEvent" } do
 	Remotes[name] = remoteFolder:WaitForChild(name)
 end
 
@@ -3299,7 +4921,7 @@ local backdrop = Kit.make("TextButton", {
 })
 
 local hud = HUD.new(gui)
-local ctx = { Gui = gui, Remotes = Remotes, HUD = hud, OpenGame = nil :: any }
+local ctx = { Gui = gui, Remotes = Remotes, HUD = hud, OpenGame = nil :: any, LeftRoomId = nil :: number?, LeftAt = 0 }
 
 Remotes.Notify.OnClientEvent:Connect(function(text, kind)
 	hud:Toast(text, kind)
@@ -3309,11 +4931,17 @@ end)
 local games = {}
 local current = nil
 
-local function close()
+-- `silent` skips the window's OnClose hook (used when the server already
+-- removed us from a PvP table, so there's nothing to leave).
+local function close(silent: boolean?)
 	if current then
-		current.Panel.Frame.Visible = false
+		local window = current
+		window.Panel.Frame.Visible = false
 		current = nil
 		backdrop.Visible = false
+		if window.OnClose and not silent then
+			window.OnClose()
+		end
 	end
 end
 
@@ -3346,6 +4974,44 @@ games.Cashier = require(script.Parent.CashierUI).new(ctx)
 games.Leaderboard = require(script.Parent.LeaderboardUI).new(ctx)
 games.Shop = require(script.Parent.ShopUI).new(ctx)
 games.VIP = require(script.Parent.VIPUI).new(ctx)
+games.Mode = require(script.Parent.ModeUI).new(ctx)
+games.PvPLobby = require(script.Parent.PvPLobbyUI).new(ctx)
+games.PvPPoker = require(script.Parent.PvPPokerUI).new(ctx)
+games.Duel = require(script.Parent.DuelUI).new(ctx)
+
+-- Player vs player: the server pushes table state, invites and "you left".
+local invitePopup = require(script.Parent.InvitePopup).new(ctx)
+local PVP_WINDOWS = { Poker = "PvPPoker", Duel = "Duel" }
+Remotes.PvPEvent.OnClientEvent:Connect(function(kind, payload)
+	if kind == "Room" then
+		local name = PVP_WINDOWS[payload.Game]
+		local window = name and games[name]
+		if not window then
+			return
+		end
+		if payload.RoomId == ctx.LeftRoomId and os.clock() - (ctx.LeftAt or 0) < 3 then
+			return -- a late update from the table we just left
+		end
+		if current ~= window then
+			if current and current.Busy() then
+				-- Mid-spin elsewhere: the table keeps going; it opens on the next update
+				return
+			end
+			window.Reset()
+			open(name)
+		end
+		window.Update(payload)
+	elseif kind == "Closed" then
+		if current == games.PvPPoker or current == games.Duel then
+			close(true)
+		end
+		if type(payload) == "string" then
+			hud:Toast(payload, "error")
+		end
+	elseif kind == "Invite" then
+		invitePopup.Show(payload)
+	end
+end)
 
 for _, window in games do
 	window.Panel.Close.Activated:Connect(function()
@@ -3374,7 +5040,7 @@ task.spawn(function()
 	hud:Toast("Welcome to Sapphire Casino! Grab your free chips at 🎁 FREE CHIPS.", "info")
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">MainMenu</string><ProtectedString name="Source"><![CDATA[-- The main menu: the casino's home screen. Game tiles open each game's
+<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">MainMenu</string><ProtectedString name="Source"><![CDATA[-- The main menu: the casino's home screen. Game tiles open each game's
 -- window; the bar along the bottom has free chips, the boutique,
 -- leaderboards and sound. It stays behind every window, so closing a game
 -- always brings you back here.
@@ -3692,7 +5358,9 @@ function MainMenu.new(ctx)
 			Game = "Blackjack",
 			Icon = "🃏",
 			Name = "BLACKJACK",
-			Tagline = "Beat the dealer to 21. Blackjack pays 3 to 2.",
+			Tagline = "Beat the dealer, or duel a friend to 21.",
+			Badge = "👥 PVP",
+			BadgeColor = Color3.fromRGB(120, 40, 170),
 			Top = Color3.fromRGB(20, 130, 80),
 			Bottom = Color3.fromRGB(5, 50, 30),
 		},
@@ -3708,10 +5376,11 @@ function MainMenu.new(ctx)
 			Game = "Poker",
 			Icon = "♠️",
 			Name = "TEXAS HOLD'EM",
-			Tagline = "Outplay three house sharks at the poker table.",
+			Tagline = "Outplay the house sharks or real players.",
 			Top = Color3.fromRGB(110, 50, 190),
 			Bottom = Color3.fromRGB(35, 12, 70),
-			Badge = "NEW!",
+			Badge = "👥 PVP",
+			BadgeColor = Color3.fromRGB(200, 30, 120),
 		},
 		{
 			Game = "Racing",
@@ -3740,6 +5409,8 @@ function MainMenu.new(ctx)
 			if def.Game == "VIP" and not isVIP() then
 				ctx.OpenGame("Shop", "Pass") -- straight to the pass
 				ctx.HUD:Toast("The VIP Lounge needs a VIP Lounge Pass from the Boutique.", "info")
+			elseif def.Game == "Blackjack" or def.Game == "Poker" then
+				ctx.OpenGame("Mode", def.Game) -- vs the house, or vs players
 			else
 				ctx.OpenGame(def.Game)
 			end
@@ -3893,7 +5564,91 @@ end
 
 return MainMenu
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">PokerUI</string><ProtectedString name="Source"><![CDATA[-- Texas Hold'em window: you against three house players.
+<Item class="ModuleScript" referent="RBX34"><Properties><string name="Name">ModeUI</string><ProtectedString name="Source"><![CDATA[-- "How do you want to play?" Shown when you pick Blackjack or Hold'em on the
+-- main menu: against the house, or against other players.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Kit = require(script.Parent.UIKit)
+
+local C = Kit.Colors
+
+local MODES = {
+	Blackjack = {
+		Title = "🃏 BLACKJACK",
+		House = { "VS THE DEALER", "Classic blackjack against the house. Blackjack pays 3 to 2." },
+		Players = { "BLACKJACK DUEL", "Go head to head. Closest to 21 takes the whole pot." },
+		PvPGame = "Duel",
+	},
+	Poker = {
+		Title = "♠ TEXAS HOLD'EM",
+		House = { "VS THE HOUSE", "Take on three house players: Lucky Lou, Diamond Dana and Old Sal." },
+		Players = { "VS PLAYERS", "Real players, up to " .. Config.PvP.Poker.MaxPlayers .. " at a table. Winner takes the pot." },
+		PvPGame = "Poker",
+	},
+}
+
+local ModeUI = {}
+
+function ModeUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "CHOOSE YOUR GAME MODE", 600, 330, C.Gold)
+	local body = panel.Body
+	local chosen = "Blackjack"
+
+	local function option(x: number, icon: string, color: Color3, onClick: () -> ())
+		local btn = Kit.button("", color, onClick, {
+			Size = UDim2.new(0.5, -8, 1, -10),
+			Position = UDim2.new(x, if x == 0 then 0 else 8, 0, 0),
+			Parent = body,
+		})
+		Kit.stroke(C.Gold, 2).Parent = btn
+		Kit.label(icon, { Size = UDim2.new(1, 0, 0, 70), Position = UDim2.fromOffset(0, 10), MaxTextSize = 60, Parent = btn })
+		local title = Kit.label("", {
+			Size = UDim2.new(1, -16, 0, 32),
+			Position = UDim2.fromOffset(8, 86),
+			TextColor3 = C.Gold,
+			Font = Kit.TitleFont,
+			MaxTextSize = 26,
+			Parent = btn,
+		})
+		local desc = Kit.label("", {
+			Size = UDim2.new(1, -20, 0, 70),
+			Position = UDim2.fromOffset(10, 122),
+			TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			MaxTextSize = 16,
+			Parent = btn,
+		})
+		return title, desc
+	end
+
+	local houseTitle, houseDesc = option(0, "🤖", Color3.fromRGB(20, 60, 140), function()
+		ctx.OpenGame(chosen)
+	end)
+	local pvpTitle, pvpDesc = option(0.5, "👥", Color3.fromRGB(120, 40, 170), function()
+		ctx.OpenGame("PvPLobby", MODES[chosen].PvPGame)
+	end)
+
+	return {
+		Panel = panel,
+		Open = function(gameName: string?)
+			chosen = if gameName == "Poker" then "Poker" else "Blackjack"
+			local mode = MODES[chosen]
+			panel.SetTitle(mode.Title)
+			houseTitle.Text = mode.House[1]
+			houseDesc.Text = mode.House[2]
+			pvpTitle.Text = mode.Players[1]
+			pvpDesc.Text = mode.Players[2]
+		end,
+		Busy = function()
+			return false
+		end,
+	}
+end
+
+return ModeUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX35"><Properties><string name="Name">PokerUI</string><ProtectedString name="Source"><![CDATA[-- Texas Hold'em window: you against three house players.
 -- The server decides everything; this window draws the table and plays back
 -- each step (bot actions, cards being dealt) with a short pause between them.
 local Players = game:GetService("Players")
@@ -4484,7 +6239,624 @@ end
 
 return PokerUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">RacingUI</string><ProtectedString name="Source"><![CDATA[-- Electric Derby betting window: live odds, countdown, race progress and your bets.
+<Item class="ModuleScript" referent="RBX36"><Properties><string name="Name">PvPLobbyUI</string><ProtectedString name="Source"><![CDATA[-- The vs-players lobby for a game: choose a stake, then QUICK MATCH with
+-- anyone waiting at that stake, or invite someone in the server.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+local InviteList = require(script.Parent.InviteList)
+
+local C = Kit.Colors
+local PV = Config.PvP
+local player = Players.LocalPlayer
+
+local RULES = {
+	Poker = "Fixed-limit Hold'em with real players. Everyone antes the stake. You have "
+		.. PV.Poker.TurnTime
+		.. "s to act each turn.",
+	Duel = "Both players put in the stake. Hit or stand at the same time; closest to 21 takes the pot. Rematches start automatically.",
+}
+
+local PvPLobbyUI = {}
+
+function PvPLobbyUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "👥 VS PLAYERS", 560, 540, C.SapphireLight)
+	local body = panel.Body
+	local gameName = "Poker"
+	local stakeIndex = 1
+	local busy = false
+
+	local rules = Kit.label("", {
+		Size = UDim2.new(1, 0, 0, 40),
+		TextWrapped = true,
+		TextColor3 = C.SapphireLight,
+		MaxTextSize = 16,
+		Parent = body,
+	})
+
+	-- Stake picker
+	local stakeBox = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		Size = UDim2.new(1, 0, 0, 52),
+		Position = UDim2.fromOffset(0, 48),
+		Parent = body,
+	}, { Kit.corner(10), Kit.stroke(C.Sapphire, 2) })
+	local stakeLabel = Kit.label("", {
+		Size = UDim2.new(1, -110, 0, 28),
+		Position = UDim2.fromOffset(55, 4),
+		TextColor3 = C.Gold,
+		Font = Kit.TitleFont,
+		MaxTextSize = 24,
+		Parent = stakeBox,
+	})
+	local needLabel = Kit.label("", {
+		Size = UDim2.new(1, -110, 0, 14),
+		Position = UDim2.fromOffset(55, 33),
+		MaxTextSize = 13,
+		Parent = stakeBox,
+	})
+
+	local function stakes(): { number }
+		return PV[gameName].Stakes
+	end
+	local function bankroll(stake: number): number
+		return if gameName == "Poker" then stake * Config.Poker.BankrollMultiple else stake
+	end
+	local function renderStake()
+		local list = stakes()
+		stakeIndex = math.clamp(stakeIndex, 1, #list)
+		local stake = list[stakeIndex]
+		stakeLabel.Text = "STAKE 💎" .. Util.FormatChips(stake)
+		local need = bankroll(stake)
+		local chips = player:GetAttribute("Chips") or 0
+		needLabel.Text = "Needs " .. Util.FormatChips(need) .. " chips"
+		needLabel.TextColor3 = if chips >= need then C.SapphireLight else Color3.fromRGB(255, 140, 140)
+	end
+	Kit.button("‹", C.Sapphire, function()
+		stakeIndex -= 1
+		renderStake()
+	end, { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(4, 4), Parent = stakeBox })
+	Kit.button("›", C.Sapphire, function()
+		stakeIndex += 1
+		renderStake()
+	end, { Size = UDim2.fromOffset(44, 44), Position = UDim2.new(1, -48, 0, 4), Parent = stakeBox })
+
+	local quick = Kit.button("⚡ QUICK MATCH", Color3.fromRGB(30, 140, 70), function()
+		if busy then
+			return
+		end
+		busy = true
+		local res = ctx.Remotes.PvP:InvokeServer("QuickMatch", gameName, stakes()[stakeIndex])
+		busy = false
+		if res and res.ok then
+			ctx.HUD:Toast(res.message, "info")
+			-- The table window opens when the server sends the table state
+		else
+			Sounds.Play("Lose")
+			ctx.HUD:Toast(if res then res.message else "Couldn't find a table", "error")
+		end
+	end, {
+		Size = UDim2.new(1, 0, 0, 64),
+		Position = UDim2.fromOffset(0, 110),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+	Kit.stroke(C.Gold, 2).Parent = quick
+	Kit.label("Seats you with whoever is waiting at this stake, or opens a table for the next player.", {
+		Size = UDim2.new(1, 0, 0, 18),
+		Position = UDim2.fromOffset(0, 178),
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 14,
+		Parent = body,
+	})
+
+	local invites = InviteList.new(ctx, body, function()
+		return gameName, stakes()[stakeIndex]
+	end, {
+		Size = UDim2.new(1, 0, 1, -206),
+		Position = UDim2.fromOffset(0, 206),
+	})
+
+	player:GetAttributeChangedSignal("Chips"):Connect(renderStake)
+
+	return {
+		Panel = panel,
+		Open = function(which: string?)
+			gameName = if which == "Duel" then "Duel" else "Poker"
+			panel.SetTitle(if gameName == "Duel" then "👥 BLACKJACK DUEL" else "👥 HOLD'EM VS PLAYERS")
+			rules.Text = RULES[gameName]
+			stakeIndex = 1
+			renderStake()
+			invites.Refresh()
+		end,
+		Busy = function()
+			return busy
+		end,
+	}
+end
+
+return PvPLobbyUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX37"><Properties><string name="Name">PvPPokerUI</string><ProtectedString name="Source"><![CDATA[-- Hold'em against real players. The server pushes the table state whenever
+-- anything changes; this window draws it with you always at the bottom.
+-- Closing the window leaves the table (folding if you're in a hand).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+local Cards = require(script.Parent.Cards)
+local Cosmetics = require(script.Parent.Cosmetics)
+local InviteList = require(script.Parent.InviteList)
+
+local C = Kit.Colors
+local player = Players.LocalPlayer
+
+local SMALL_CARD = Vector2.new(40, 56)
+local BIG_CARD = Vector2.new(54, 76)
+
+local PvPPokerUI = {}
+
+function PvPPokerUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "👥 HOLD'EM VS PLAYERS", 880, 590, C.SapphireLight)
+	local body = panel.Body
+	local view = nil
+	local deadline = 0
+	local sending = false
+
+	local area = Kit.make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 390), Parent = body })
+	local railStroke = Kit.stroke(Color3.fromRGB(90, 50, 25), 10)
+	local felt = Kit.make("Frame", {
+		BackgroundColor3 = C.Felt,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -60, 1, -40),
+		Parent = area,
+	}, { Kit.make("UICorner", { CornerRadius = UDim.new(0.5, 0) }), railStroke })
+	local tableLabel = Kit.label("", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.2),
+		Size = UDim2.fromOffset(320, 26),
+		TextColor3 = Color3.new(1, 1, 1),
+		TextTransparency = 0.7,
+		Font = Kit.TitleFont,
+		MaxTextSize = 22,
+		Parent = felt,
+	})
+	local function paintFelt()
+		local look = Cosmetics.Felt()
+		felt.BackgroundColor3 = look.Color
+		railStroke.Color = look.Rail
+	end
+	paintFelt()
+
+	local boardRow = Kit.make("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.46),
+		Size = UDim2.fromOffset(5 * BIG_CARD.X + 24, BIG_CARD.Y),
+		Parent = area,
+	}, {
+		Kit.make("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local potLabel = Kit.label("", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.46, BIG_CARD.Y / 2 + 4),
+		Size = UDim2.fromOffset(240, 24),
+		TextColor3 = C.Gold,
+		Font = Kit.TitleFont,
+		MaxTextSize = 22,
+		Parent = area,
+	})
+
+	-- Screen positions: 1 = you (bottom), then clockwise left, top, right.
+	local LAYOUT = {
+		{ Anchor = Vector2.new(0.5, 1), Pos = UDim2.new(0.5, 0, 1, 0), BetAnchor = 0, BetPos = UDim2.new(1, 8, 0.5, -11) },
+		{ Anchor = Vector2.new(0, 0.5), Pos = UDim2.new(0, 0, 0.5, 0), BetAnchor = 0, BetPos = UDim2.new(1, 8, 0.5, -11) },
+		{ Anchor = Vector2.new(0.5, 0), Pos = UDim2.new(0.5, 0, 0, 0), BetAnchor = 0.5, BetPos = UDim2.new(0.5, 0, 1, 2) },
+		{ Anchor = Vector2.new(1, 0.5), Pos = UDim2.new(1, 0, 0.5, 0), BetAnchor = 1, BetPos = UDim2.new(0, -8, 0.5, -11) },
+	}
+	local spots = {}
+	for k, layout in LAYOUT do
+		local mine = k == 1
+		local highlight = Kit.stroke(C.Gold, 3)
+		highlight.Enabled = false
+		local frame = Kit.make("Frame", {
+			AnchorPoint = layout.Anchor,
+			Position = layout.Pos,
+			Size = UDim2.fromOffset(if mine then 250 else 170, if mine then 126 else 110),
+			BackgroundColor3 = C.Panel,
+			BackgroundTransparency = 0.15,
+			Parent = area,
+		}, { Kit.corner(12), highlight })
+		local avatar = Kit.make("ImageLabel", {
+			BackgroundColor3 = C.SapphireDark,
+			Size = UDim2.fromOffset(36, 36),
+			Position = UDim2.fromOffset(6, 6),
+			Parent = frame,
+		}, { Kit.corner(18), Kit.stroke(C.SapphireLight, 1.5) })
+		local name = Kit.label("", {
+			Size = UDim2.new(1, -54, 0, 18),
+			Position = UDim2.fromOffset(48, 6),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			RichText = true,
+			MaxTextSize = 16,
+			Parent = frame,
+		})
+		local action = Kit.label("", {
+			Size = UDim2.new(1, -54, 0, 16),
+			Position = UDim2.fromOffset(48, 25),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = C.SapphireLight,
+			MaxTextSize = 14,
+			Parent = frame,
+		})
+		local size = if mine then BIG_CARD else SMALL_CARD
+		local cardRow = Kit.make("Frame", {
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -6),
+			Size = UDim2.fromOffset(size.X * 2 + 6, size.Y),
+			Parent = frame,
+		}, {
+			Kit.make("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				Padding = UDim.new(0, 6),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		local bet = Kit.label("", {
+			AnchorPoint = Vector2.new(layout.BetAnchor, 0),
+			Position = layout.BetPos,
+			Size = UDim2.fromOffset(90, 22),
+			TextColor3 = C.Gold,
+			MaxTextSize = 16,
+			Parent = frame,
+		})
+		local timer = Kit.label("", {
+			Size = UDim2.fromOffset(46, 20),
+			Position = UDim2.new(1, -50, 0, 4),
+			TextColor3 = C.Gold,
+			MaxTextSize = 16,
+			Parent = frame,
+		})
+		local dealer = Kit.label("D", {
+			BackgroundColor3 = C.White,
+			BackgroundTransparency = 0,
+			TextColor3 = C.Black,
+			Size = UDim2.fromOffset(22, 22),
+			Position = UDim2.fromOffset(20, 30),
+			Font = Kit.TitleFont,
+			MaxTextSize = 16,
+			Visible = false,
+			Parent = frame,
+		})
+		Kit.corner(11).Parent = dealer
+		spots[k] = {
+			Frame = frame,
+			Avatar = avatar,
+			Name = name,
+			Action = action,
+			CardRow = cardRow,
+			CardSize = size,
+			Bet = bet,
+			Timer = timer,
+			Dealer = dealer,
+			Highlight = highlight,
+			UserId = 0,
+		}
+	end
+
+	local handLabel = Kit.label("", {
+		Size = UDim2.new(0.4, 0, 0, 28),
+		Position = UDim2.fromOffset(0, 396),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = C.SapphireLight,
+		MaxTextSize = 20,
+		Parent = body,
+	})
+	local banner = Kit.label("", {
+		Size = UDim2.new(0.6, 0, 0, 28),
+		Position = UDim2.new(0.4, 0, 0, 396),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		MaxTextSize = 22,
+		Parent = body,
+	})
+
+	local controls = Kit.make("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -150, 0, 50),
+		Position = UDim2.fromOffset(0, 432),
+		Parent = body,
+	})
+	local function send(action: string)
+		if sending then
+			return
+		end
+		sending = true
+		local res = ctx.Remotes.PvP:InvokeServer("Act", action)
+		sending = false
+		if not res or not res.ok then
+			Sounds.Play("Lose")
+			ctx.HUD:Toast(if res then res.message else "Something went wrong", "error")
+		end
+	end
+	local buttons = {}
+	for i, def in { { "Fold", "FOLD", C.Red }, { "Passive", "CHECK", Color3.fromRGB(30, 140, 70) }, { "Aggressive", "BET", Color3.fromRGB(180, 120, 20) } } do
+		buttons[def[1]] = Kit.button(def[2], def[3], function()
+			local o = view and view.Options
+			if not o then
+				return
+			end
+			if def[1] == "Fold" then
+				task.spawn(send, "Fold")
+			elseif def[1] == "Passive" then
+				task.spawn(send, if o.Call then "Call" else "Check")
+			else
+				task.spawn(send, if o.Raise then "Raise" else "Bet")
+			end
+		end, {
+			Size = UDim2.new(1 / 3, -8, 1, 0),
+			Position = UDim2.new((i - 1) / 3, 4, 0, 0),
+			Font = Kit.TitleFont,
+			Parent = controls,
+		})
+	end
+
+	-- Invite more players from inside the table
+	local invites = InviteList.new(ctx, body, function()
+		return "Poker", view and view.Stake or 1
+	end, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42),
+		Size = UDim2.fromOffset(420, 300),
+		Visible = false,
+		ZIndex = 5,
+	})
+	local inviteButton = Kit.button("➕ INVITE", C.Sapphire, function()
+		invites.Frame.Visible = not invites.Frame.Visible
+		if invites.Frame.Visible then
+			invites.Refresh()
+		end
+	end, {
+		Size = UDim2.fromOffset(140, 50),
+		Position = UDim2.new(1, -140, 0, 432),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+
+	Kit.label("Real players · Fixed-limit · Antes = stake · " .. Config.PvP.Poker.TurnTime .. "s per turn, then auto check/fold · Close the window to leave", {
+		Size = UDim2.new(1, 0, 0, 18),
+		Position = UDim2.fromOffset(0, 492),
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 14,
+		Parent = body,
+	})
+
+	local function clear(row: Instance)
+		for _, child in row:GetChildren() do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+	end
+
+	-- Which screen spot shows seat `i`: you're always spot 1.
+	local function spotFor(v, i: number): number
+		local mine = if v.MySeat > 0 then v.MySeat else 1
+		return (i - mine) % v.MaxSeats + 1
+	end
+
+	local function nameText(info): string
+		local title = Cosmetics.Title(info.Title or false)
+		local who = if info.UserId == player.UserId then "You" else info.Name
+		return if title then string.format('%s <font color="#%s">%s</font>', who, title.Color:ToHex(), title.Text) else who
+	end
+
+	local function playSounds(prev, v)
+		if not prev or prev.RoomId ~= v.RoomId then
+			return
+		end
+		if v.HandId ~= prev.HandId and v.Phase == "Playing" then
+			for k = 0, 3 do
+				task.delay(k * 0.1, Sounds.Play, "Card")
+			end
+			return
+		end
+		if #v.Board > #prev.Board then
+			for k = 0, #v.Board - #prev.Board - 1 do
+				task.delay(k * 0.12, Sounds.Play, "Card")
+			end
+		end
+		for i, info in v.Seats do
+			local before = prev.Seats[i]
+			if not info.Empty and before and not before.Empty and info.LastAction ~= before.LastAction and info.LastAction ~= "" then
+				local a = info.LastAction
+				if a:sub(1, 4) == "Fold" then
+					Sounds.Play("Lose", 1.3)
+				elseif a:sub(1, 5) == "Check" then
+					Sounds.Play("Click")
+				elseif a:sub(1, 4) == "Call" or a:sub(1, 3) == "Bet" or a:sub(1, 5) == "Raise" then
+					Sounds.Play("Chip")
+				end
+			end
+		end
+		if v.Phase == "Results" and prev.Phase ~= "Results" then
+			local me = v.Seats[v.MySeat]
+			if me and not me.Empty and me.InHand then
+				Sounds.Play(if me.Won > me.Total then "Win" elseif me.Won > 0 then "Chip" else "Lose")
+			end
+		end
+		if v.Options and not prev.Options then
+			Sounds.Play("Coins", 1.4) -- your turn
+		end
+	end
+
+	local function render(v)
+		playSounds(view, v)
+		view = v
+		deadline = os.clock() + (v.TimeLeft or 0)
+		tableLabel.Text = string.format("STAKE 💎%s%s", Util.FormatChips(v.Stake), if v.Private then "  ·  PRIVATE" else "")
+
+		for k = 1, 4 do
+			spots[k].Frame.Visible = false
+		end
+		for i, info in v.Seats do
+			local k = spotFor(v, i)
+			local spot = spots[k]
+			if spot and not info.Empty then
+				spot.Frame.Visible = true
+				spot.Name.Text = nameText(info)
+				spot.Action.Text = info.LastAction
+				spot.Highlight.Enabled = v.Phase == "Playing" and v.ToAct == i
+				spot.Dealer.Visible = v.HandId > 0 and v.Dealer == i and info.InHand
+				spot.Bet.Text = if info.Bet > 0 then "💎 " .. Util.FormatChips(info.Bet) else ""
+				local out = info.Folded or not info.InHand
+				spot.Frame.BackgroundTransparency = if out then 0.6 else 0.15
+				clear(spot.CardRow)
+				for c, card in info.Cards do
+					Cards.make(card, spot.CardRow, c, spot.CardSize)
+				end
+				if spot.UserId ~= info.UserId then
+					spot.UserId = info.UserId
+					spot.Avatar.Image = ""
+					task.spawn(function()
+						local ok, image = pcall(function()
+							return Players:GetUserThumbnailAsync(info.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+						end)
+						if ok and spot.UserId == info.UserId then
+							spot.Avatar.Image = image
+						end
+					end)
+				end
+			end
+		end
+
+		clear(boardRow)
+		for i = 1, 5 do
+			local card = v.Board[i]
+			if card then
+				Cards.make(card, boardRow, i, BIG_CARD)
+			else
+				Kit.make("Frame", {
+					Size = UDim2.fromOffset(BIG_CARD.X, BIG_CARD.Y),
+					BackgroundTransparency = 0.85,
+					BackgroundColor3 = Color3.new(1, 1, 1),
+					LayoutOrder = i,
+					Parent = boardRow,
+				}, { Kit.corner(7) })
+			end
+		end
+		potLabel.Text = if v.Pot > 0 and v.Phase ~= "Waiting" then "POT 💎 " .. Util.FormatChips(v.Pot) else ""
+		handLabel.Text = if v.HandName and v.Phase ~= "Waiting" then "Your hand: " .. v.HandName else ""
+
+		local o = v.Options
+		controls.Visible = v.Phase == "Playing"
+		if o then
+			buttons.Passive.Text = if o.Call then "CALL " .. Util.FormatChips(o.Call) else "CHECK"
+			buttons.Aggressive.Text = if o.Raise
+				then "RAISE TO " .. Util.FormatChips(o.Raise)
+				elseif o.Bet then "BET " .. Util.FormatChips(o.Bet)
+				else "RAISE"
+			Kit.setEnabled(buttons.Fold, true)
+			Kit.setEnabled(buttons.Passive, true)
+			Kit.setEnabled(buttons.Aggressive, o.Raise ~= nil or o.Bet ~= nil)
+		else
+			for _, b in buttons do
+				Kit.setEnabled(b, false)
+			end
+		end
+		inviteButton.Visible = v.Members < v.MaxSeats
+		if not inviteButton.Visible then
+			invites.Frame.Visible = false
+		end
+	end
+
+	-- Timers and the status line tick locally between server updates
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			local v = view
+			if v and panel.Frame.Visible then
+				local left = math.max(0, math.ceil(deadline - os.clock()))
+				for k = 1, 4 do
+					spots[k].Timer.Text = ""
+				end
+				if v.Phase == "Playing" and v.ToAct > 0 then
+					local spot = spots[spotFor(v, v.ToAct)]
+					if spot then
+						spot.Timer.Text = "⏱" .. left
+						spot.Timer.TextColor3 = if left <= 5 then Color3.fromRGB(255, 120, 120) else C.Gold
+					end
+				end
+				banner.TextColor3 = C.White
+				if v.Phase == "Waiting" then
+					banner.Text = string.format("Waiting for players (%d/%d). Invite a friend!", v.Members, v.MaxSeats)
+				elseif v.Phase == "Starting" then
+					banner.Text = "Next hand in " .. left .. "..."
+				elseif v.Phase == "Playing" then
+					local actor = v.Seats[v.ToAct]
+					banner.Text = if v.Options
+						then "Your move! (" .. left .. "s)"
+						elseif actor and not actor.Empty then "Waiting for " .. actor.Name .. "..."
+						else "..."
+				elseif v.Phase == "Results" then
+					local me = v.Seats[v.MySeat]
+					banner.TextColor3 = if me and not me.Empty and me.Won > 0 then C.Gold else C.White
+					banner.Text = v.Result or ""
+				end
+			end
+		end
+	end)
+
+	Cosmetics.OnChanged(function()
+		paintFelt()
+		if view then
+			render(view)
+		end
+	end)
+
+	return {
+		Panel = panel,
+		Open = function()
+			paintFelt()
+			invites.Frame.Visible = false
+		end,
+		Update = function(v)
+			render(v)
+		end,
+		Reset = function()
+			view = nil
+		end,
+		OnClose = function()
+			-- Updates already on their way must not reopen the window
+			ctx.LeftRoomId = view and view.RoomId
+			ctx.LeftAt = os.clock()
+			task.spawn(function()
+				ctx.Remotes.PvP:InvokeServer("Leave")
+			end)
+		end,
+		Busy = function()
+			return false
+		end,
+	}
+end
+
+return PvPPokerUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX38"><Properties><string name="Name">RacingUI</string><ProtectedString name="Source"><![CDATA[-- Electric Derby betting window: live odds, countdown, race progress and your bets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -4732,7 +7104,7 @@ end
 
 return RacingUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">RouletteUI</string><ProtectedString name="Source"><![CDATA[-- Roulette window: a clickable betting layout, chip picker, spin and history.
+<Item class="ModuleScript" referent="RBX39"><Properties><string name="Name">RouletteUI</string><ProtectedString name="Source"><![CDATA[-- Roulette window: a clickable betting layout, chip picker, spin and history.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -5043,7 +7415,7 @@ end
 
 return RouletteUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">ShopUI</string><ProtectedString name="Source"><![CDATA[-- Sapphire Boutique window: browse titles, card backs, table felts and the
+<Item class="ModuleScript" referent="RBX40"><Properties><string name="Name">ShopUI</string><ProtectedString name="Source"><![CDATA[-- Sapphire Boutique window: browse titles, card backs, table felts and the
 -- VIP pass, buy them with chips and equip / unequip what you own.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -5307,7 +7679,7 @@ end
 
 return ShopUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX32"><Properties><string name="Name">SlotsUI</string><ProtectedString name="Source"><![CDATA[-- Slot machine window: spinning reels, bet selector, paytable.
+<Item class="ModuleScript" referent="RBX41"><Properties><string name="Name">SlotsUI</string><ProtectedString name="Source"><![CDATA[-- Slot machine window: spinning reels, bet selector, paytable.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -5497,7 +7869,7 @@ end
 
 return SlotsUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Plays the casino's sound effects (all on the client, so each player only
+<Item class="ModuleScript" referent="RBX42"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Plays the casino's sound effects (all on the client, so each player only
 -- hears their own games). IDs live in Config.Sounds.
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -5603,7 +7975,7 @@ end
 
 return Sounds
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX34"><Properties><string name="Name">UIKit</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the casino's UI in code.
+<Item class="ModuleScript" referent="RBX43"><Properties><string name="Name">UIKit</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the casino's UI in code.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -5896,7 +8268,7 @@ end
 
 return Kit
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX35"><Properties><string name="Name">VIPUI</string><ProtectedString name="Source"><![CDATA[-- VIP Lounge window (pass holders only): Diamond slots, high limit blackjack,
+<Item class="ModuleScript" referent="RBX44"><Properties><string name="Name">VIPUI</string><ProtectedString name="Source"><![CDATA[-- VIP Lounge window (pass holders only): Diamond slots, high limit blackjack,
 -- high stakes poker and the VIP bar's free daily chips.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

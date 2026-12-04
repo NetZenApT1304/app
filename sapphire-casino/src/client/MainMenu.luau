@@ -316,7 +316,9 @@ function MainMenu.new(ctx)
 			Game = "Blackjack",
 			Icon = "🃏",
 			Name = "BLACKJACK",
-			Tagline = "Beat the dealer to 21. Blackjack pays 3 to 2.",
+			Tagline = "Beat the dealer, or duel a friend to 21.",
+			Badge = "👥 PVP",
+			BadgeColor = Color3.fromRGB(120, 40, 170),
 			Top = Color3.fromRGB(20, 130, 80),
 			Bottom = Color3.fromRGB(5, 50, 30),
 		},
@@ -332,10 +334,11 @@ function MainMenu.new(ctx)
 			Game = "Poker",
 			Icon = "♠️",
 			Name = "TEXAS HOLD'EM",
-			Tagline = "Outplay three house sharks at the poker table.",
+			Tagline = "Outplay the house sharks or real players.",
 			Top = Color3.fromRGB(110, 50, 190),
 			Bottom = Color3.fromRGB(35, 12, 70),
-			Badge = "NEW!",
+			Badge = "👥 PVP",
+			BadgeColor = Color3.fromRGB(200, 30, 120),
 		},
 		{
 			Game = "Racing",
@@ -364,6 +367,8 @@ function MainMenu.new(ctx)
 			if def.Game == "VIP" and not isVIP() then
 				ctx.OpenGame("Shop", "Pass") -- straight to the pass
 				ctx.HUD:Toast("The VIP Lounge needs a VIP Lounge Pass from the Boutique.", "info")
+			elseif def.Game == "Blackjack" or def.Game == "Poker" then
+				ctx.OpenGame("Mode", def.Game) -- vs the house, or vs players
 			else
 				ctx.OpenGame(def.Game)
 			end

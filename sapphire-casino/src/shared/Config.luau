@@ -79,6 +79,26 @@ Config.Poker = {
 	},
 }
 
+-- Player vs player: real-player Hold'em tables and Blackjack Duels.
+-- Chips just move between players: there's no house cut.
+Config.PvP = {
+	StartDelay = 5, -- seconds between enough players sitting down and the first deal
+	ResultsTime = 6, -- seconds the result stays up before the next hand
+	InviteTimeout = 30,
+	InviteCooldown = 3, -- seconds between invites from one player
+	Poker = {
+		Name = "Hold'em vs Players",
+		Stakes = { 1, 2, 5, 10, 25, 50, 100, 250, 500 },
+		MaxPlayers = 4,
+		TurnTime = 20, -- seconds to act before you auto check / fold
+	},
+	Duel = {
+		Name = "Blackjack Duel",
+		Stakes = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000 },
+		TurnTime = 25, -- seconds per round to hit or stand before you auto-stand
+	},
+}
+
 Config.Racing = {
 	MinBet = 1,
 	MaxBet = 5000,

@@ -12,6 +12,10 @@ The games:
 - **Roulette**: single zero, with a clickable betting layout.
 - **Texas Hold'em** (new): you against three house players (Lucky Lou, Diamond Dana and Old Sal), each with their own style. It's fixed-limit with antes, and you watch every bot's move play out at the table.
 - **Electric Derby**: one shared horse race for the whole server, on a loop. The menu tile counts down to the next race.
+- **👥 Player vs player**: picking Blackjack or Hold'em asks **vs the House** or **vs Players**.
+  - **Hold'em vs Players**: real-player tables for 2–4 people, with a turn timer.
+  - **Blackjack Duel**: two players each put in the stake, no dealer, and closest to 21 takes the pot. Rematches start automatically.
+  - Find opponents with **⚡ Quick Match** (seats you with anyone waiting at your stake) or **✉ Invite a Friend** (pick someone in the server; they get an Accept / Decline popup). You can also invite more people from inside a table.
 - **VIP Lounge**: for VIP Lounge Pass holders. Diamond slots (max bet 10,000), high limit blackjack (max bet 50,000), high stakes Hold'em (1,000 and 2,500 tables) and a VIP bar that gives 50 free chips a day.
 
 New players start with **50 chips**, and 🎁 Free Chips gives **10 free chips a day**, plus a small refill if you go broke.
@@ -104,6 +108,26 @@ Settings are in `Config.Poker`:
 
 The bots estimate their chances by dealing out a few hundred random finishes of the hand, then weigh that against the pot odds. They have bottomless stacks; only your chips move. If you fold, the hand ends right away.
 
+## Player vs player
+
+Settings are in `Config.PvP`:
+
+- `Poker.Stakes`, `Duel.Stakes`: the stakes players can pick. Hold'em needs 25x the stake to sit down, like the house game. A duel only needs the stake.
+- `Poker.TurnTime`: seconds to act before you automatically check (or fold if there's a bet to you).
+- `Duel.TurnTime`: seconds per round to hit or stand before you automatically stand.
+- `StartDelay`, `ResultsTime`: the pause before a hand starts and how long the result stays up.
+- `InviteTimeout`, `InviteCooldown`: how long an invite lasts, and how often one player can send them.
+
+How it works:
+
+- `PvP.luau` handles rooms: Quick Match, invites, leaving, and one loop that drives every table's timers.
+- `PvPPoker.luau` and `PvPDuel.luau` hold each game's rules.
+- Each player gets their own view: you never see an opponent's face-down cards until the showdown.
+- Leaving mid-hand forfeits what you've already put in. In a duel, the rival takes the pot.
+- `Poker.MaxPlayers` can go up to 4, which is how many seats the table screen has.
+
+There's no house cut: chips just move between players. Friends could pass chips to each other by losing on purpose, which would put someone higher on the Most Chips leaderboard. That's harmless while chips are free and can't be bought.
+
 ## Leaderboards
 
 The two boards are stored in OrderedDataStores. Scores are submitted every time a player's chips are saved (when they leave, plus every 2 minutes), and the boards refresh every minute. Players who are in the server right now show their live numbers straight away. Without DataStore access in Studio, the boards show only the current server's players.
@@ -133,6 +157,8 @@ src/
             Leaderboards global Most Chips / Biggest Win boards
             Shop         Boutique purchases and equipping
             Slots, Blackjack, Roulette, Poker, HorseRacing   game logic
+            PvP          player-vs-player rooms, Quick Match, invites
+            PvPPoker, PvPDuel   rules for real-player Hold'em and Blackjack Duel
             Remotes      RemoteEvents/Functions the client uses
   client/   Main         window manager: one window at a time over the menu
             MainMenu     home screen, game tiles, profile card
@@ -141,6 +167,9 @@ src/
             Sounds       sound effects, music and mute
             SlotsUI, BlackjackUI, RouletteUI, PokerUI, RacingUI,
             CashierUI, LeaderboardUI, ShopUI, VIPUI
+            ModeUI       vs the House / vs Players picker
+            PvPLobbyUI, InviteList, InvitePopup   stake, Quick Match, invites
+            PvPPokerUI, DuelUI   real-player tables
 ```
 
 The server makes every decision: random results, bet checks, balances and payouts. The client only sends a bet and animates what comes back, so exploiters can't hand themselves wins or chips.
@@ -159,5 +188,6 @@ Roblox's policies change, so check the current [Community Standards](https://en.
 
 - Splitting pairs in blackjack, and shared multiplayer blackjack seats
 - A progressive jackpot pooled across all slot machines
-- Multiplayer poker tables with real players
+- Spectating friends' tables
+- Private table passwords
 - More shop items: menu themes, chip designs, slot reel skins
