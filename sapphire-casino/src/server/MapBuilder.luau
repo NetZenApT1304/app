@@ -615,6 +615,57 @@ local function buildDerby()
 	}
 end
 
+-- Leaderboards: two glowing boards in the lobby ---------------------------------
+
+local function leaderboardBoard(title: string, accent: Color3, pos: Vector3, parent: Instance): SurfaceGui
+	local cf = CFrame.lookAt(pos, pos + Vector3.zAxis)
+	local m = model(title, parent)
+	box("Stand", Vector3.new(3, pos.Y - 9, 2), CFrame.new(pos.X, (pos.Y - 9) / 2, pos.Z - 0.6), C.Gold, Enum.Material.Metal, m)
+	box("Frame", Vector3.new(19, 19, 0.4), cf * CFrame.new(0, 0, 0.5), accent, Enum.Material.Neon, m)
+	local face = box("Board", Vector3.new(18, 18, 0.6), cf, C.SapphireDark, nil, m)
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = gui
+	local size = Config.Leaderboards.Size
+	for i = 0, size do
+		local label = Instance.new("TextLabel")
+		label.Name = if i == 0 then "Title" else "Row" .. i
+		label.LayoutOrder = i
+		label.Size = UDim2.fromScale(1, if i == 0 then 0.16 else 0.84 / size)
+		label.BackgroundTransparency = 1
+		label.TextScaled = true
+		label.Font = if i == 0 then Enum.Font.FredokaOne else Enum.Font.GothamBold
+		label.TextColor3 = if i == 0 then accent else C.White
+		label.TextXAlignment = if i == 0 then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+		label.Text = if i == 0 then title else string.format("%d.  —", i)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0.06, 0)
+		pad.PaddingRight = UDim.new(0.06, 0)
+		pad.PaddingTop = UDim.new(0.12, 0)
+		pad.PaddingBottom = UDim.new(0.12, 0)
+		pad.Parent = label
+		label.Parent = gui
+	end
+	gui.Parent = face
+	prompt(face, "Leaderboard", "View Leaderboards", title)
+	return gui
+end
+
+local function buildLeaderboards()
+	local f = folder("Leaderboards")
+	return {
+		Chips = leaderboardBoard("🏆 MOST CHIPS", C.Gold, Vector3.new(-28, 13, 24), f),
+		BiggestWin = leaderboardBoard("💎 BIGGEST WIN", C.SapphireLight, Vector3.new(28, 13, 24), f),
+	}
+end
+
 -- Entry point ----------------------------------------------------------------
 
 function MapBuilder.Build()
@@ -630,7 +681,10 @@ function MapBuilder.Build()
 	buildLobby()
 	buildSlots()
 	buildTables()
-	return buildDerby()
+	return {
+		Track = buildDerby(),
+		Leaderboards = buildLeaderboards(),
+	}
 end
 
 return MapBuilder

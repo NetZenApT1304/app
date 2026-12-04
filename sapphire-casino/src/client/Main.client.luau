@@ -17,6 +17,10 @@ end
 
 local Kit = require(script.Parent.UIKit)
 local HUD = require(script.Parent.HUD)
+local Sounds = require(script.Parent.Sounds)
+
+Sounds.Preload()
+Sounds.StartMusic()
 
 local gui = Kit.make("ScreenGui", {
 	Name = "SapphireCasinoUI",
@@ -39,6 +43,7 @@ local games = {
 	Roulette = require(script.Parent.RouletteUI).new(ctx),
 	Racing = require(script.Parent.RacingUI).new(ctx),
 	Cashier = require(script.Parent.CashierUI).new(ctx),
+	Leaderboard = require(script.Parent.LeaderboardUI).new(ctx),
 }
 
 -- Window management: one game window at a time, closed by the X button,
@@ -54,7 +59,7 @@ local function close()
 	end
 end
 
-local function open(name: string, prompt: ProximityPrompt)
+local function open(name: string, prompt: ProximityPrompt?)
 	local game_ = games[name]
 	if not game_ then
 		return
@@ -66,8 +71,8 @@ local function open(name: string, prompt: ProximityPrompt)
 		close()
 	end
 	current = game_
-	sourcePart = if prompt.Parent and prompt.Parent:IsA("BasePart") then prompt.Parent else nil
-	local model = prompt:FindFirstAncestorOfClass("Model")
+	sourcePart = if prompt and prompt.Parent and prompt.Parent:IsA("BasePart") then prompt.Parent else nil
+	local model = if prompt then prompt:FindFirstAncestorOfClass("Model") else nil
 	game_.Open(model)
 	game_.Panel.Frame.Visible = true
 	Kit.pop(game_.Panel.Frame)
@@ -90,6 +95,28 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		open(name, prompt)
 	end
 end)
+
+-- HUD buttons under the chip counter: leaderboards and mute
+Kit.button("🏆 LEADERBOARDS", Kit.Colors.Sapphire, function()
+	if current == games.Leaderboard then
+		close()
+	else
+		open("Leaderboard", nil)
+	end
+end, {
+	Size = UDim2.fromOffset(180, 36),
+	Position = UDim2.fromOffset(16, 94),
+	Parent = gui,
+})
+local muteButton
+muteButton = Kit.button("🔊", Kit.Colors.Sapphire, function()
+	Sounds.SetMuted(not Sounds.IsMuted())
+	muteButton.Text = if Sounds.IsMuted() then "🔇" else "🔊"
+end, {
+	Size = UDim2.fromOffset(52, 36),
+	Position = UDim2.fromOffset(204, 94),
+	Parent = gui,
+})
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.Q and current and not current.Busy() then

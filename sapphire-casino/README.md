@@ -6,6 +6,10 @@ A Vegas-style casino where players gamble with free in-game chips. It has three 
 - **Table games**: Blackjack (6-deck shoe, 3:2 blackjack, double down) and single-zero Roulette with a clickable betting layout. The wheel on the table spins.
 - **Electric Derby**: one shared horse race for the whole server, running on a loop. There are 30 seconds of betting at the kiosks, then six electric horses race down a neon track with a tote board showing live odds, then payouts.
 
+There are also **global leaderboards** for Most Chips and Biggest Win, saved across every server. They show on two glowing boards in the lobby, in a 🏆 window, and in the player list. Every game has **sound effects**, there's optional lounge music, and a 🔊 button mutes it all.
+
+New players start with **50 chips**, and the Cashier gives **10 free chips a day**.
+
 There's also the **outside plaza** (red carpet, marquee sign, pylon, palm trees), a **lobby** with a spinning sapphire statue and chandeliers, and a **Cashier**. The Cashier gives a daily bonus and a small refill for players who go broke.
 
 The whole map is built by script when the server starts, so there's nothing to model by hand.
@@ -48,6 +52,20 @@ The script deletes the default Baseplate and SpawnLocation and builds the casino
 
 Chips are saved with DataStores. To test saving in Studio, publish the place and turn on **Game Settings > Security > Enable Studio Access to API Services**. If the DataStore isn't available, the game still runs but chips reset each session.
 
+## Sounds
+
+Sound IDs are in `Config.Sounds` in `src/shared/Config.luau`. They default to sounds built into Roblox (`rbxasset://sounds/...`), so they work without uploading anything, but they're basic. To upgrade:
+
+1. In Studio, open **Toolbox > Audio** (Creator Store) and find a sound you like, such as "slot machine spin", "casino win", "card flip" or "race bell".
+2. Copy its asset ID and paste it in as `Id = "rbxassetid://123456789"`.
+3. To add background music, put a music ID in `Config.Sounds.Music`.
+
+An empty `Id` turns that sound off. If a sound plays silently, check the Output window: the ID may be private or wrong.
+
+## Leaderboards
+
+The two boards are stored in OrderedDataStores. Scores are submitted every time a player's chips are saved (when they leave, plus every 2 minutes), and the boards refresh every minute. Players who are in the server right now show their live numbers straight away. Without DataStore access in Studio, the boards show only the current server's players.
+
 ## Tuning
 
 Every number is in `src/shared/Config.luau`: starting chips, bonuses, bet limits, slot symbols and payouts, race timings, horse names and colours, and the house cut.
@@ -69,11 +87,13 @@ src/
   server/   Main         starts everything
             MapBuilder   builds the plaza, lobby, slots floor, tables and track
             Economy      chip balances, DataStore saving, daily bonus/refill
+            Leaderboards global Most Chips / Biggest Win boards
             Slots, Blackjack, Roulette, HorseRacing   game logic
             Remotes      RemoteEvents/Functions the client uses
   client/   Main         opens a game window from a ProximityPrompt; spins the gems
             UIKit, HUD   UI helpers, chip counter, toast messages
-            SlotsUI, BlackjackUI, RouletteUI, RacingUI, CashierUI
+            Sounds       sound effects, music and mute
+            SlotsUI, BlackjackUI, RouletteUI, RacingUI, CashierUI, LeaderboardUI
 ```
 
 The server makes every decision: random results, bet checks, balances and payouts. The client only sends a bet and animates what comes back, so exploiters can't hand themselves wins or chips.
@@ -92,6 +112,4 @@ Roblox's policies change, so check the current [Community Standards](https://en.
 
 - Splitting pairs in blackjack, and shared multiplayer blackjack seats
 - A progressive jackpot pooled across all slot machines
-- Global leaderboards (OrderedDataStore) for biggest wins
-- Sound effects: reel clicks, chip clacks, a race bugle and crowd cheers
 - Real horse meshes and animated legs, and a cosmetics shop that sells items for chips

@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
 
 local C = Kit.Colors
 local SC = Config.Slots
@@ -51,7 +52,7 @@ function SlotsUI.new(ctx)
 		Parent = body,
 	})
 
-	local bet = Kit.betSelector(body, SC.MinBet, SC.MaxBet, 50, {
+	local bet = Kit.betSelector(body, SC.MinBet, SC.MaxBet, 5, {
 		Position = UDim2.fromOffset(0, 204),
 	})
 
@@ -65,12 +66,14 @@ function SlotsUI.new(ctx)
 			if res.payout > 0 then
 				result.TextColor3 = C.Gold
 				result.Text = string.format("%s  WIN %s!", res.label or "", Util.FormatChips(res.payout))
+				Sounds.Play(if res.payout >= res.bet * 20 then "BigWin" else "Win")
 				if res.jackpot then
 					ctx.HUD:Toast("💎💎💎 SAPPHIRE JACKPOT! +" .. Util.FormatChips(res.payout), "win")
 				end
 			else
 				result.TextColor3 = C.White
 				result.Text = "No win. Spin again!"
+				Sounds.Play("Lose")
 			end
 		end
 	end
@@ -96,6 +99,7 @@ function SlotsUI.new(ctx)
 		local start = os.clock()
 		local stopAt = { 0.8, 1.15, 1.5 }
 		local stopped = { false, false, false }
+		local lastTick = 0
 		while not (stopped[1] and stopped[2] and stopped[3]) do
 			local t = os.clock() - start
 			for i = 1, 3 do
@@ -105,6 +109,7 @@ function SlotsUI.new(ctx)
 						if res and res.ok then
 							reels[i].Text = res.icons[i]
 							Kit.pop(reels[i])
+							Sounds.Play("ReelStop")
 						end
 					else
 						reels[i].Text = icons[math.random(1, #icons)]
@@ -113,6 +118,10 @@ function SlotsUI.new(ctx)
 			end
 			if gotResult and not (res and res.ok) then
 				break
+			end
+			if t - lastTick > 0.12 then
+				lastTick = t
+				Sounds.Play("ReelTick")
 			end
 			task.wait(0.06)
 		end

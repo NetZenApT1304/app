@@ -90,6 +90,7 @@ function Slots.Init()
 			ok = true,
 			reels = { a.Id, b.Id, c.Id },
 			icons = icons,
+			bet = amount,
 			payout = payout,
 			label = label,
 			balance = Economy.Get(player),

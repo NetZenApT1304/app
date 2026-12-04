@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Remotes = require(script.Parent.Remotes)
+local Leaderboards = require(script.Parent.Leaderboards)
 
 type Profile = {
 	Chips: number,
@@ -44,6 +45,10 @@ local function syncLeaderstats(player: Player)
 		local chips = stats:FindFirstChild("Chips") :: IntValue?
 		if chips then
 			chips.Value = profile.Chips
+		end
+		local best = stats:FindFirstChild("Biggest Win") :: IntValue?
+		if best then
+			best.Value = profile.BiggestWin
 		end
 	end
 	if profile then
@@ -93,6 +98,9 @@ local function load(player: Player)
 	local chips = Instance.new("IntValue")
 	chips.Name = "Chips"
 	chips.Parent = leaderstats
+	local best = Instance.new("IntValue")
+	best.Name = "Biggest Win"
+	best.Parent = leaderstats
 	leaderstats.Parent = player
 
 	syncLeaderstats(player)
@@ -115,6 +123,7 @@ local function save(player: Player)
 	if not ok then
 		warn("[Sapphire] Save failed for", player.Name, err)
 	end
+	Leaderboards.Submit(player, data.Chips, data.BiggestWin)
 end
 
 function Economy.Get(player: Player): number

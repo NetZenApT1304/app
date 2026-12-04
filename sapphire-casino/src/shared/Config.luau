@@ -21,11 +21,11 @@ Config.Colors = {
 }
 
 -- Economy
-Config.StartingChips = 5000
-Config.DailyBonus = 1000
+Config.StartingChips = 50
+Config.DailyBonus = 10
 Config.DailyBonusCooldown = 20 * 60 * 60 -- seconds
-Config.BrokeRefillBelow = 50 -- if a player drops below this...
-Config.BrokeRefillAmount = 500 -- ...they can claim this once per cooldown
+Config.BrokeRefillBelow = 5 -- if a player drops below this...
+Config.BrokeRefillAmount = 10 -- ...they can claim this once per cooldown
 Config.BrokeRefillCooldown = 10 * 60
 Config.DataStoreName = "SapphireCasino_v1"
 Config.AutosaveInterval = 120
@@ -33,7 +33,7 @@ Config.AutosaveInterval = 120
 -- Slots: 3 reels, each symbol drawn independently by weight.
 -- With these numbers the machine returns about 94% of what is bet.
 Config.Slots = {
-	MinBet = 10,
+	MinBet = 1,
 	MaxBet = 1000,
 	SpinCooldown = 1.2,
 	Symbols = {
@@ -48,7 +48,7 @@ Config.Slots = {
 
 -- Blackjack: 6-deck shoe, dealer stands on soft 17, blackjack pays 3:2.
 Config.Blackjack = {
-	MinBet = 25,
+	MinBet = 5,
 	MaxBet = 5000,
 	Decks = 6,
 	ReshuffleBelow = 60, -- cards left in the shoe
@@ -56,7 +56,7 @@ Config.Blackjack = {
 
 -- Roulette: single-zero (European) wheel.
 Config.Roulette = {
-	MinChip = 10,
+	MinChip = 1,
 	MaxTotalBet = 10000,
 	SpinCooldown = 2,
 	RedNumbers = { 1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36 },
@@ -64,7 +64,7 @@ Config.Roulette = {
 
 -- Electric horse racing
 Config.Racing = {
-	MinBet = 10,
+	MinBet = 1,
 	MaxBet = 5000,
 	BettingTime = 30,
 	RaceTime = 18, -- roughly how long the winner takes
@@ -78,6 +78,36 @@ Config.Racing = {
 		{ Name = "Violet Voltage", Color = Color3.fromRGB(160, 70, 230) },
 		{ Name = "Silver Spark", Color = Color3.fromRGB(200, 205, 215) },
 	},
+}
+
+-- Leaderboards (global, saved across all servers)
+Config.Leaderboards = {
+	ChipsStore = "SapphireCasino_TopChips_v1",
+	BiggestWinStore = "SapphireCasino_TopWins_v1",
+	Size = 10,
+	RefreshInterval = 60, -- seconds between refreshes of the global boards
+}
+
+-- Sound effects. These default to sounds that ship inside Roblox itself
+-- (rbxasset://sounds/...), so they work without uploading anything.
+-- To use better ones, find sounds in the Creator Store (Toolbox > Audio),
+-- copy each asset ID, and paste it in as "rbxassetid://123456789".
+-- An empty Id turns that sound off.
+Config.Sounds = {
+	Click = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.35 },
+	Chip = { Id = "rbxasset://sounds/button.wav", Volume = 0.5, Speed = 1.2 },
+	ReelTick = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.2, Speed = 1.7 },
+	ReelStop = { Id = "rbxasset://sounds/snap.wav", Volume = 0.6 },
+	Card = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.45, Speed = 1.5 },
+	BallTick = { Id = "rbxasset://sounds/clickfast.wav", Volume = 0.25, Speed = 2.4 },
+	Win = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.7, Speed = 1.2 },
+	BigWin = { Id = "rbxasset://sounds/victory.wav", Volume = 0.8 },
+	Lose = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.35, Speed = 0.55 },
+	Coins = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 1.5 },
+	RaceStart = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 1, Speed = 0.8 },
+	RaceFinish = { Id = "rbxasset://sounds/victory.wav", Volume = 1 },
+	-- Background lounge music. Paste a music asset ID here to turn it on.
+	Music = { Id = "", Volume = 0.2 },
 }
 
 return Config

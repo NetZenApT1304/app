@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
 
 local C = Kit.Colors
 local RC = Config.Racing
@@ -104,7 +105,7 @@ function RacingUI.new(ctx)
 	end
 	highlight()
 
-	local bet = Kit.betSelector(body, RC.MinBet, RC.MaxBet, 100, { Position = UDim2.fromOffset(0, 332) })
+	local bet = Kit.betSelector(body, RC.MinBet, RC.MaxBet, 5, { Position = UDim2.fromOffset(0, 332) })
 
 	local betButton: TextButton
 	local info = Kit.label("", {
@@ -176,6 +177,7 @@ function RacingUI.new(ctx)
 		local res = ctx.Remotes.RaceBet:InvokeServer(selected, bet.Get())
 		busy = false
 		if res and res.ok then
+			Sounds.Play("Chip")
 			state = res.state
 			ctx.HUD:Toast(string.format("Bet %s on %s", Util.FormatChips(bet.Get()), RC.Horses[selected].Name), "info")
 		else
@@ -194,7 +196,25 @@ function RacingUI.new(ctx)
 	})
 
 	-- Live updates from the server (kept even while the window is closed)
+	-- Race sounds come from the tote board, so you hear them louder near the track.
+	local function toteBoard(): BasePart?
+		local casino = workspace:FindFirstChild("SapphireCasino")
+		local derby = casino and casino:FindFirstChild("ElectricDerby")
+		return derby and derby:FindFirstChild("ToteBoard") :: BasePart?
+	end
+
 	ctx.Remotes.RaceState.OnClientEvent:Connect(function(newState)
+		local oldPhase = state and state.Phase
+		if oldPhase and oldPhase ~= newState.Phase then
+			if newState.Phase == "Racing" then
+				-- Three-beep start
+				for i = 0, 2 do
+					task.delay(i * 0.45, Sounds.PlayAt, "RaceStart", toteBoard(), 220)
+				end
+			elseif newState.Phase == "Results" then
+				Sounds.PlayAt("RaceFinish", toteBoard(), 220)
+			end
+		end
 		state = newState
 		localEndsAt = os.clock() + newState.TimeLeft
 		render()

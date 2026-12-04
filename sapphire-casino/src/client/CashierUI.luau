@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
 
 local C = Kit.Colors
 
@@ -40,6 +41,7 @@ function CashierUI.new(ctx)
 		message.TextColor3 = if ok then C.Gold else Color3.fromRGB(255, 140, 140)
 		message.Text = text or ""
 		if ok then
+			Sounds.Play("Coins")
 			ctx.HUD:Toast(text, "win")
 		end
 	end

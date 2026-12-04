@@ -6,14 +6,25 @@ local Slots = require(script.Parent.Slots)
 local Blackjack = require(script.Parent.Blackjack)
 local Roulette = require(script.Parent.Roulette)
 local HorseRacing = require(script.Parent.HorseRacing)
+local Leaderboards = require(script.Parent.Leaderboards)
 
-local _ = Remotes
-local track = MapBuilder.Build()
+local map = MapBuilder.Build()
 
 Economy.Init()
 Slots.Init()
 Blackjack.Init()
 Roulette.Init()
-HorseRacing.Init(track)
+HorseRacing.Init(map.Track)
+Leaderboards.Init(map.Leaderboards)
+
+-- One remote for "give me the current state of X"
+Remotes.Functions.GetState.OnServerInvoke = function(player: Player, what: any)
+	if what == "Race" then
+		return HorseRacing.PublicState(player)
+	elseif what == "Leaderboards" then
+		return Leaderboards.Get()
+	end
+	return nil
+end
 
 print("[Sapphire Casino] Doors are open.")

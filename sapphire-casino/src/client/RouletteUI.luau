@@ -4,11 +4,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
 
 local C = Kit.Colors
 local RC = Config.Roulette
 
-local CHIPS = { 10, 50, 100, 500, 1000 }
+local CHIPS = { 1, 5, 10, 50, 100 }
 local CHIP_COLORS = {
 	C.White,
 	C.Red,
@@ -34,7 +35,7 @@ function RouletteUI.new(ctx)
 	local bets: { [string]: Bet } = {}
 	local cells: { [string]: TextButton } = {}
 	local history: { string } = {}
-	local chipIndex = 3
+	local chipIndex = 1
 
 	local totalLabel: TextLabel
 
@@ -73,6 +74,7 @@ function RouletteUI.new(ctx)
 		else
 			bets[key] = { Kind = kind, Value = value, Amount = chip }
 		end
+		Sounds.Play("Chip")
 		refreshBadges()
 	end
 
@@ -92,6 +94,7 @@ function RouletteUI.new(ctx)
 		end, {
 			Size = UDim2.fromOffset(w - GAP, h - GAP),
 			Position = UDim2.fromOffset(x, y),
+			Silent = true, -- placing a chip has its own sound
 			Parent = board,
 		})
 		Kit.make("TextLabel", {
@@ -151,7 +154,7 @@ function RouletteUI.new(ctx)
 		end
 	end
 	for i, value in CHIPS do
-		local b = Kit.button(if value >= 1000 then "1K" else tostring(value), CHIP_COLORS[i], function()
+		local b = Kit.button(tostring(value), CHIP_COLORS[i], function()
 			selectChip(i)
 		end, {
 			Size = UDim2.fromOffset(50, 50),
@@ -240,6 +243,7 @@ function RouletteUI.new(ctx)
 			local n = math.random(0, 36)
 			resultCircle.Text = tostring(n)
 			resultCircle.BackgroundColor3 = colorFor(n)
+			Sounds.Play("BallTick")
 			task.wait(0.05 + (os.clock() - start) * 0.05)
 		end
 
@@ -259,9 +263,11 @@ function RouletteUI.new(ctx)
 		resultCircle.BackgroundColor3 = colorFor(res.number)
 		Kit.pop(resultCircle)
 		if res.payout > 0 then
+			Sounds.Play(if res.payout >= res.staked * 10 then "BigWin" else "Win")
 			resultText.TextColor3 = C.Gold
 			resultText.Text = string.format("%d %s!  You win %s", res.number, res.color:upper(), Util.FormatChips(res.payout))
 		else
+			Sounds.Play("Lose")
 			resultText.TextColor3 = Color3.fromRGB(255, 140, 140)
 			resultText.Text = string.format("%d %s. House wins this one.", res.number, res.color:upper())
 		end

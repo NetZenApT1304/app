@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
 
 local C = Kit.Colors
 local BC = Config.Blackjack
@@ -75,7 +76,7 @@ function BlackjackUI.new(ctx)
 		Parent = body,
 	})
 
-	local bet = Kit.betSelector(body, BC.MinBet, BC.MaxBet, 100, { Position = UDim2.fromOffset(0, 336) })
+	local bet = Kit.betSelector(body, BC.MinBet, BC.MaxBet, 5, { Position = UDim2.fromOffset(0, 336) })
 
 	local buttons = {}
 	local shown = { dealer = 0, player = 0 }
@@ -94,10 +95,13 @@ function BlackjackUI.new(ctx)
 					child:Destroy()
 				end
 			end
+			local newCards = 0
 			for i, card in cards do
 				local f = cardFrame(card, row, i)
 				if i > shown[key] then
 					Kit.pop(f)
+					task.delay(newCards * 0.12, Sounds.Play, "Card")
+					newCards += 1
 				end
 			end
 			shown[key] = #cards
@@ -142,6 +146,15 @@ function BlackjackUI.new(ctx)
 		busy = false
 		if state then
 			render(state)
+			-- The hand just ended (not merely re-opened): play the outcome
+			if action ~= "View" and state.ok and state.phase == "Idle" and state.result then
+				local sound = if state.payout >= state.bet * 2.5
+					then "BigWin"
+					elseif state.payout > state.bet then "Win"
+					elseif state.payout == 0 then "Lose"
+					else "Chip"
+				task.delay(0.4, Sounds.Play, sound)
+			end
 		end
 	end
 

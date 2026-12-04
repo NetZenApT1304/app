@@ -5,6 +5,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
+local Sounds = require(script.Parent.Sounds)
 
 local C = Config.Colors
 local Kit = {}
@@ -82,6 +83,8 @@ function Kit.button(text: string, color: Color3, onClick: () -> (), props: { [st
 	for k, v in props or {} do
 		base[k] = v
 	end
+	local silent = base.Silent -- not a TextButton property: true = no click sound
+	base.Silent = nil
 	local btn = Kit.make("TextButton", base, { Kit.corner(8), Kit.padding(6) })
 	Kit.make("UITextSizeConstraint", { MaxTextSize = 22, Parent = btn })
 	local stroke = Kit.stroke(Color3.new(1, 1, 1), 1.5)
@@ -99,6 +102,9 @@ function Kit.button(text: string, color: Color3, onClick: () -> (), props: { [st
 	end)
 	btn.Activated:Connect(function()
 		if btn.Active then
+			if not silent then
+				Sounds.Play("Click")
+			end
 			onClick()
 		end
 	end)
@@ -189,7 +195,7 @@ end
 
 export type BetSelector = { Frame: Frame, Get: () -> number, Set: (number) -> () }
 
-local STEPS = { 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }
+local STEPS = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }
 
 -- [-]  250  [+]  stepping through common chip sizes between min and max.
 function Kit.betSelector(parent: Instance, min: number, max: number, default: number, props: { [string]: any }?): BetSelector

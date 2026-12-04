@@ -251,6 +251,10 @@ local function loop()
 	end
 end
 
+function HorseRacing.PublicState(player: Player)
+	return publicState(player)
+end
+
 function HorseRacing.Init(trackRefs: TrackRefs)
 	refs = trackRefs
 
@@ -276,13 +280,6 @@ function HorseRacing.Init(trackRefs: TrackRefs)
 		table.insert(list, { Horse = h, Amount = bet })
 		bets[player] = list
 		return { ok = true, state = publicState(player), balance = Economy.Get(player) }
-	end
-
-	Remotes.Functions.GetState.OnServerInvoke = function(player: Player, what: any)
-		if what == "Race" then
-			return publicState(player)
-		end
-		return nil
 	end
 
 	Players.PlayerRemoving:Connect(function(p)
