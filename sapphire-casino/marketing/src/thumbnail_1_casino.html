@@ -1,0 +1,83 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Inter", sans-serif; background: #000; }
+.canvas { position: relative; overflow: hidden; }
+.bg-sapphire {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(80,150,255,.45), transparent 60%),
+    radial-gradient(ellipse at 50% 120%, rgba(15,82,186,.9), transparent 70%),
+    linear-gradient(180deg, #030716 0%, #0a2160 55%, #030716 100%);
+}
+.rays { position: absolute; inset: -50%; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(120,180,255,.07) 0deg 6deg, transparent 6deg 18deg); }
+.gold-text {
+  font-weight: 900; letter-spacing: .02em;
+  background: linear-gradient(180deg, #fff6cf 0%, #ffd86b 38%, #f0be46 55%, #b97a1c 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 0 #3a1f00) drop-shadow(0 10px 22px rgba(0,0,0,.7));
+}
+.card {
+  position: absolute; background: linear-gradient(160deg, #ffffff, #e9ecf5);
+  border-radius: 18px; border: 3px solid #c9cedc;
+  box-shadow: 0 18px 40px rgba(0,0,0,.55);
+  font-weight: 900; display: flex; flex-direction: column; justify-content: space-between;
+}
+.card .tl, .card .br { line-height: .9; text-align: center; }
+.card .br { transform: rotate(180deg); }
+.card .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.red { color: #c8202f; } .black { color: #15151b; }
+.back {
+  position: absolute; border-radius: 18px; border: 4px solid #f0be46;
+  background: linear-gradient(135deg, #0f52ba, #08163a);
+  box-shadow: 0 18px 40px rgba(0,0,0,.55);
+  display: flex; align-items: center; justify-content: center;
+}
+.chip {
+  position: absolute; border-radius: 50%;
+  box-shadow: 0 10px 0 rgba(0,0,0,.35), 0 18px 30px rgba(0,0,0,.5);
+}
+.chip::before { content: ""; position: absolute; inset: 6%; border-radius: 50%; border: 10px dashed rgba(255,255,255,.95); }
+.chip::after { content: ""; position: absolute; inset: 24%; border-radius: 50%; background: rgba(255,255,255,.18); border: 4px solid rgba(255,255,255,.7); }
+.pill {
+  display: inline-block; font-weight: 900; color: #15151b; background: linear-gradient(180deg,#ffe28a,#f0be46);
+  border-radius: 999px; box-shadow: 0 6px 0 #8a5a10, 0 12px 24px rgba(0,0,0,.5);
+}
+.sparkle { position: absolute; background: radial-gradient(circle, #fff 0%, rgba(255,255,255,0) 70%); border-radius: 50%; }
+
+.canvas { width:1920px; height:1080px; }
+</style></head><body><div class="canvas" id="art">
+<div class="bg-sapphire" style="position:absolute;inset:0"></div>
+<div class="rays"></div>
+<div style="position:absolute;left:830px;top:60px;width:260px;transform:rotate(0deg);filter:drop-shadow(0 0 52px rgba(110,180,255,.9)) drop-shadow(0 18px 26px rgba(0,0,0,.6))"><svg viewBox="0 0 200 172" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset="1" stop-color="#2f7be6"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6ecff"/><stop offset="1" stop-color="#4f9bff"/></linearGradient>
+    <linearGradient id="g3" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb8ff"/><stop offset="1" stop-color="#1552b8"/></linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fd6"/><stop offset="1" stop-color="#071f5c"/></linearGradient>
+    <linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4e98ff"/><stop offset="1" stop-color="#0b2f86"/></linearGradient>
+    <linearGradient id="g6" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a5cc4"/><stop offset="1" stop-color="#04133d"/></linearGradient>
+  </defs>
+  <g stroke="#e6f3ff" stroke-width="1.6" stroke-linejoin="round">
+    <polygon points="40,10 80,10 60,60 0,60" fill="url(#g1)"/>
+    <polygon points="80,10 120,10 140,60 60,60" fill="url(#g2)"/>
+    <polygon points="120,10 160,10 200,60 140,60" fill="url(#g3)"/>
+    <polygon points="0,60 60,60 100,170" fill="url(#g4)"/>
+    <polygon points="60,60 140,60 100,170" fill="url(#g5)"/>
+    <polygon points="140,60 200,60 100,170" fill="url(#g6)"/>
+  </g>
+  <polygon points="84,14 112,14 100,40" fill="#ffffff" opacity=".55"/>
+  <polygon points="66,64 96,64 100,120" fill="#ffffff" opacity=".18"/>
+</svg>
+</div>
+<div class="sparkle" style="left:780px;top:90px;width:70px;height:70px"></div><div class="sparkle" style="left:1110px;top:170px;width:90px;height:90px"></div><div class="sparkle" style="left:700px;top:300px;width:40px;height:40px"></div><div class="sparkle" style="left:1220px;top:60px;width:50px;height:50px"></div><div class="sparkle" style="left:400px;top:120px;width:60px;height:60px"></div><div class="sparkle" style="left:1500px;top:140px;width:70px;height:70px"></div><div class="sparkle" style="left:250px;top:700px;width:50px;height:50px"></div><div class="sparkle" style="left:1650px;top:760px;width:60px;height:60px"></div>
+<div class="gold-text" style="position:absolute;left:0;right:0;top:300px;text-align:center;font-size:178px;line-height:1">SAPPHIRE CASINO</div>
+<div style="position:absolute;left:0;right:0;top:500px;text-align:center">
+  <span class="pill" style="font-size:44px;padding:16px 46px">SLOTS • BLACKJACK • ROULETTE • HOLD'EM • DERBY</span>
+</div>
+<div class="card black" style="left:150px;top:600px;width:230px;height:322px;transform:rotate(-16deg);padding:16px"><div class="tl" style="font-size:59px;align-self:flex-start">A<br>♠</div><div class="mid" style="font-size:142px">♠</div><div class="br" style="font-size:59px;align-self:flex-end">A<br>♠</div></div>
+<div class="card red" style="left:330px;top:580px;width:230px;height:322px;transform:rotate(8deg);padding:16px"><div class="tl" style="font-size:59px;align-self:flex-start">K<br>♥</div><div class="mid" style="font-size:142px">♥</div><div class="br" style="font-size:59px;align-self:flex-end">K<br>♥</div></div>
+<div class="chip" style="left:70px;top:870px;width:140px;height:140px;background:#d22a3c;box-shadow:0 8px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:70px;top:854px;width:140px;height:140px;background:#d22a3c;box-shadow:0 8px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:70px;top:838px;width:140px;height:140px;background:#d22a3c;box-shadow:0 8px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:70px;top:822px;width:140px;height:140px;background:#d22a3c;box-shadow:0 8px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:70px;top:806px;width:140px;height:140px;background:#d22a3c;box-shadow:0 8px 0 rgba(0,0,0,.45)"></div>
+<div class="chip" style="left:230px;top:900px;width:120px;height:120px;background:#1d63d8;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:230px;top:886px;width:120px;height:120px;background:#1d63d8;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:230px;top:872px;width:120px;height:120px;background:#1d63d8;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:230px;top:858px;width:120px;height:120px;background:#1d63d8;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div>
+<div style="position:absolute;left:1280px;top:620px;width:520px;padding:20px;border-radius:28px;background:linear-gradient(180deg,#1b3f9e,#0a1c52);border:8px solid #f0be46;box-shadow:0 0 50px rgba(240,190,70,.55),0 24px 50px rgba(0,0,0,.6);display:flex;gap:16px;justify-content:center"><div style="width:157px;height:188px;background:linear-gradient(180deg,#fff,#dfe5f2);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:97px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.18)">💎</div><div style="width:157px;height:188px;background:linear-gradient(180deg,#fff,#dfe5f2);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:97px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.18)">💎</div><div style="width:157px;height:188px;background:linear-gradient(180deg,#fff,#dfe5f2);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:97px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.18)">💎</div><div class="pill" style="position:absolute;left:50%;transform:translateX(-50%);bottom:-34px;font-size:39px;padding:8px 30px;white-space:nowrap">JACKPOT 300x</div></div>
+<div class="chip" style="left:1700px;top:880px;width:120px;height:120px;background:#1f9a58;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1700px;top:866px;width:120px;height:120px;background:#1f9a58;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1700px;top:852px;width:120px;height:120px;background:#1f9a58;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div>
+<div class="chip" style="left:1140px;top:760px;width:100px;height:100px;background:#7a35c9"></div>
+<div style="position:absolute;left:0;right:0;bottom:60px;text-align:center"><span style="display:inline-block;font-size:54px;font-weight:900;color:#fff;padding:14px 50px;border-radius:999px;background:linear-gradient(180deg,#26b36b,#13804a);border:5px solid #f0be46;box-shadow:0 8px 0 #0a4a2a,0 16px 30px rgba(0,0,0,.5)">🎁 FREE CHIPS EVERY DAY</span></div>
+</div></body></html>

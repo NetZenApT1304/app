@@ -1,0 +1,59 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Inter", sans-serif; background: #000; }
+.canvas { position: relative; overflow: hidden; }
+.bg-sapphire {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(80,150,255,.45), transparent 60%),
+    radial-gradient(ellipse at 50% 120%, rgba(15,82,186,.9), transparent 70%),
+    linear-gradient(180deg, #030716 0%, #0a2160 55%, #030716 100%);
+}
+.rays { position: absolute; inset: -50%; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(120,180,255,.07) 0deg 6deg, transparent 6deg 18deg); }
+.gold-text {
+  font-weight: 900; letter-spacing: .02em;
+  background: linear-gradient(180deg, #fff6cf 0%, #ffd86b 38%, #f0be46 55%, #b97a1c 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 0 #3a1f00) drop-shadow(0 10px 22px rgba(0,0,0,.7));
+}
+.card {
+  position: absolute; background: linear-gradient(160deg, #ffffff, #e9ecf5);
+  border-radius: 18px; border: 3px solid #c9cedc;
+  box-shadow: 0 18px 40px rgba(0,0,0,.55);
+  font-weight: 900; display: flex; flex-direction: column; justify-content: space-between;
+}
+.card .tl, .card .br { line-height: .9; text-align: center; }
+.card .br { transform: rotate(180deg); }
+.card .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.red { color: #c8202f; } .black { color: #15151b; }
+.back {
+  position: absolute; border-radius: 18px; border: 4px solid #f0be46;
+  background: linear-gradient(135deg, #0f52ba, #08163a);
+  box-shadow: 0 18px 40px rgba(0,0,0,.55);
+  display: flex; align-items: center; justify-content: center;
+}
+.chip {
+  position: absolute; border-radius: 50%;
+  box-shadow: 0 10px 0 rgba(0,0,0,.35), 0 18px 30px rgba(0,0,0,.5);
+}
+.chip::before { content: ""; position: absolute; inset: 6%; border-radius: 50%; border: 10px dashed rgba(255,255,255,.95); }
+.chip::after { content: ""; position: absolute; inset: 24%; border-radius: 50%; background: rgba(255,255,255,.18); border: 4px solid rgba(255,255,255,.7); }
+.pill {
+  display: inline-block; font-weight: 900; color: #15151b; background: linear-gradient(180deg,#ffe28a,#f0be46);
+  border-radius: 999px; box-shadow: 0 6px 0 #8a5a10, 0 12px 24px rgba(0,0,0,.5);
+}
+.sparkle { position: absolute; background: radial-gradient(circle, #fff 0%, rgba(255,255,255,0) 70%); border-radius: 50%; }
+
+.canvas { width:1920px; height:1080px; }
+</style></head><body><div class="canvas" id="art">
+<div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 35%,rgba(240,190,70,.35),transparent 60%),linear-gradient(180deg,#0c0904,#2a1d06 55%,#0c0904)"></div>
+<div class="rays" style="background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,210,110,.08) 0deg 6deg,transparent 6deg 18deg)"></div>
+<div style="position:absolute;left:0;right:0;top:40px;text-align:center;font-size:150px">⭐</div>
+<div class="gold-text" style="position:absolute;left:0;right:0;top:230px;text-align:center;font-size:190px;line-height:1">VIP LOUNGE</div>
+<div style="position:absolute;left:0;right:0;top:440px;text-align:center;font-size:52px;font-weight:900;color:#ffe9b8;text-shadow:0 5px 0 #2a1600">High limits • High stakes • Free drinks</div>
+<div style="position:absolute;left:240px;top:600px;width:560px;padding:20px;border-radius:28px;background:linear-gradient(180deg,#1b3f9e,#0a1c52);border:8px solid #ffd86b;box-shadow:0 0 50px rgba(240,190,70,.55),0 24px 50px rgba(0,0,0,.6);display:flex;gap:16px;justify-content:center"><div style="width:170px;height:204px;background:linear-gradient(180deg,#fff,#dfe5f2);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:105px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.18)">💎</div><div style="width:170px;height:204px;background:linear-gradient(180deg,#fff,#dfe5f2);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:105px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.18)">💎</div><div style="width:170px;height:204px;background:linear-gradient(180deg,#fff,#dfe5f2);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:105px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.18)">💎</div><div class="pill" style="position:absolute;left:50%;transform:translateX(-50%);bottom:-34px;font-size:42px;padding:8px 30px;white-space:nowrap">DIAMOND SLOTS</div></div>
+<div style="position:absolute;left:1060px;top:580px;width:640px;height:380px;border-radius:40px;background:#16161a;border:14px solid #f0be46;box-shadow:0 0 60px rgba(240,190,70,.5),0 24px 50px rgba(0,0,0,.6)"></div>
+<div class="card black" style="left:1180px;top:620px;width:190px;height:266px;transform:rotate(-10deg);padding:13px"><div class="tl" style="font-size:49px;align-self:flex-start">A<br>♠</div><div class="mid" style="font-size:117px">♠</div><div class="br" style="font-size:49px;align-self:flex-end">A<br>♠</div></div>
+<div class="card black" style="left:1330px;top:610px;width:190px;height:266px;transform:rotate(9deg);padding:13px"><div class="tl" style="font-size:49px;align-self:flex-start">J<br>♠</div><div class="mid" style="font-size:117px">♠</div><div class="br" style="font-size:49px;align-self:flex-end">J<br>♠</div></div>
+<div class="chip" style="left:1540px;top:890px;width:120px;height:120px;background:#d9a830;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1540px;top:876px;width:120px;height:120px;background:#d9a830;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1540px;top:862px;width:120px;height:120px;background:#d9a830;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1540px;top:848px;width:120px;height:120px;background:#d9a830;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1540px;top:834px;width:120px;height:120px;background:#d9a830;box-shadow:0 7px 0 rgba(0,0,0,.45)"></div>
+<div class="chip" style="left:1110px;top:900px;width:110px;height:110px;background:#26262d;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1110px;top:887px;width:110px;height:110px;background:#26262d;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1110px;top:874px;width:110px;height:110px;background:#26262d;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1110px;top:861px;width:110px;height:110px;background:#26262d;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div>
+<div class="sparkle" style="left:300px;top:100px;width:70px;height:70px"></div><div class="sparkle" style="left:1550px;top:140px;width:90px;height:90px"></div><div class="sparkle" style="left:160px;top:520px;width:50px;height:50px"></div><div class="sparkle" style="left:1760px;top:520px;width:60px;height:60px"></div><div class="sparkle" style="left:900px;top:980px;width:40px;height:40px"></div>
+</div></body></html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Inter", sans-serif; background: #000; }
+.canvas { position: relative; overflow: hidden; }
+.bg-sapphire {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(80,150,255,.45), transparent 60%),
+    radial-gradient(ellipse at 50% 120%, rgba(15,82,186,.9), transparent 70%),
+    linear-gradient(180deg, #030716 0%, #0a2160 55%, #030716 100%);
+}
+.rays { position: absolute; inset: -50%; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(120,180,255,.07) 0deg 6deg, transparent 6deg 18deg); }
+.gold-text {
+  font-weight: 900; letter-spacing: .02em;
+  background: linear-gradient(180deg, #fff6cf 0%, #ffd86b 38%, #f0be46 55%, #b97a1c 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 0 #3a1f00) drop-shadow(0 10px 22px rgba(0,0,0,.7));
+}
+.card {
+  position: absolute; background: linear-gradient(160deg, #ffffff, #e9ecf5);
+  border-radius: 18px; border: 3px solid #c9cedc;
+  box-shadow: 0 18px 40px rgba(0,0,0,.55);
+  font-weight: 900; display: flex; flex-direction: column; justify-content: space-between;
+}
+.card .tl, .card .br { line-height: .9; text-align: center; }
+.card .br { transform: rotate(180deg); }
+.card .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.red { color: #c8202f; } .black { color: #15151b; }
+.back {
+  position: absolute; border-radius: 18px; border: 4px solid #f0be46;
+  background: linear-gradient(135deg, #0f52ba, #08163a);
+  box-shadow: 0 18px 40px rgba(0,0,0,.55);
+  display: flex; align-items: center; justify-content: center;
+}
+.chip {
+  position: absolute; border-radius: 50%;
+  box-shadow: 0 10px 0 rgba(0,0,0,.35), 0 18px 30px rgba(0,0,0,.5);
+}
+.chip::before { content: ""; position: absolute; inset: 6%; border-radius: 50%; border: 10px dashed rgba(255,255,255,.95); }
+.chip::after { content: ""; position: absolute; inset: 24%; border-radius: 50%; background: rgba(255,255,255,.18); border: 4px solid rgba(255,255,255,.7); }
+.pill {
+  display: inline-block; font-weight: 900; color: #15151b; background: linear-gradient(180deg,#ffe28a,#f0be46);
+  border-radius: 999px; box-shadow: 0 6px 0 #8a5a10, 0 12px 24px rgba(0,0,0,.5);
+}
+.sparkle { position: absolute; background: radial-gradient(circle, #fff 0%, rgba(255,255,255,0) 70%); border-radius: 50%; }
+
+.canvas { width:1920px; height:1080px; }
+</style></head><body><div class="canvas" id="art">
+<div class="bg-sapphire" style="position:absolute;inset:0;filter:hue-rotate(18deg)"></div>
+<div class="rays"></div>
+<div class="gold-text" style="position:absolute;left:0;right:0;top:70px;text-align:center;font-size:170px;line-height:1">PLAY VS FRIENDS</div>
+<div style="position:absolute;left:0;right:0;top:262px;text-align:center;font-size:54px;font-weight:900;color:#e4eeff;text-shadow:0 5px 0 #06123a">Hold'em tables &amp; Blackjack Duels</div>
+<div style="position:absolute;left:210px;top:420px;width:1500px;height:520px;border-radius:260px;background:radial-gradient(ellipse at 50% 40%,#16a066,#0a5a3c);border:22px solid #5b3418;box-shadow:inset 0 0 80px rgba(0,0,0,.45),0 30px 60px rgba(0,0,0,.6)"></div>
+<div style="position:absolute;left:380px;top:470px;font-size:46px;font-weight:900;color:#fff;text-shadow:0 4px 0 #000">YOU</div>
+<div class="card red" style="left:330px;top:540px;width:200px;height:280px;transform:rotate(-10deg);padding:14px"><div class="tl" style="font-size:52px;align-self:flex-start">A<br>♥</div><div class="mid" style="font-size:124px">♥</div><div class="br" style="font-size:52px;align-self:flex-end">A<br>♥</div></div>
+<div class="card black" style="left:480px;top:530px;width:200px;height:280px;transform:rotate(8deg);padding:14px"><div class="tl" style="font-size:52px;align-self:flex-start">A<br>♠</div><div class="mid" style="font-size:124px">♠</div><div class="br" style="font-size:52px;align-self:flex-end">A<br>♠</div></div>
+<div style="position:absolute;right:390px;top:470px;font-size:46px;font-weight:900;color:#fff;text-shadow:0 4px 0 #000">RIVAL</div>
+<div class="back" style="left:1240px;top:530px;width:200px;height:280px;transform:rotate(-8deg)"><div style="width:110px"><svg viewBox="0 0 200 172" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset="1" stop-color="#2f7be6"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6ecff"/><stop offset="1" stop-color="#4f9bff"/></linearGradient>
+    <linearGradient id="g3" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb8ff"/><stop offset="1" stop-color="#1552b8"/></linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fd6"/><stop offset="1" stop-color="#071f5c"/></linearGradient>
+    <linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4e98ff"/><stop offset="1" stop-color="#0b2f86"/></linearGradient>
+    <linearGradient id="g6" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a5cc4"/><stop offset="1" stop-color="#04133d"/></linearGradient>
+  </defs>
+  <g stroke="#e6f3ff" stroke-width="1.6" stroke-linejoin="round">
+    <polygon points="40,10 80,10 60,60 0,60" fill="url(#g1)"/>
+    <polygon points="80,10 120,10 140,60 60,60" fill="url(#g2)"/>
+    <polygon points="120,10 160,10 200,60 140,60" fill="url(#g3)"/>
+    <polygon points="0,60 60,60 100,170" fill="url(#g4)"/>
+    <polygon points="60,60 140,60 100,170" fill="url(#g5)"/>
+    <polygon points="140,60 200,60 100,170" fill="url(#g6)"/>
+  </g>
+  <polygon points="84,14 112,14 100,40" fill="#ffffff" opacity=".55"/>
+  <polygon points="66,64 96,64 100,120" fill="#ffffff" opacity=".18"/>
+</svg>
+</div></div>
+<div class="back" style="left:1390px;top:540px;width:200px;height:280px;transform:rotate(10deg)"><div style="width:110px"><svg viewBox="0 0 200 172" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset="1" stop-color="#2f7be6"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6ecff"/><stop offset="1" stop-color="#4f9bff"/></linearGradient>
+    <linearGradient id="g3" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb8ff"/><stop offset="1" stop-color="#1552b8"/></linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fd6"/><stop offset="1" stop-color="#071f5c"/></linearGradient>
+    <linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4e98ff"/><stop offset="1" stop-color="#0b2f86"/></linearGradient>
+    <linearGradient id="g6" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a5cc4"/><stop offset="1" stop-color="#04133d"/></linearGradient>
+  </defs>
+  <g stroke="#e6f3ff" stroke-width="1.6" stroke-linejoin="round">
+    <polygon points="40,10 80,10 60,60 0,60" fill="url(#g1)"/>
+    <polygon points="80,10 120,10 140,60 60,60" fill="url(#g2)"/>
+    <polygon points="120,10 160,10 200,60 140,60" fill="url(#g3)"/>
+    <polygon points="0,60 60,60 100,170" fill="url(#g4)"/>
+    <polygon points="60,60 140,60 100,170" fill="url(#g5)"/>
+    <polygon points="140,60 200,60 100,170" fill="url(#g6)"/>
+  </g>
+  <polygon points="84,14 112,14 100,40" fill="#ffffff" opacity=".55"/>
+  <polygon points="66,64 96,64 100,120" fill="#ffffff" opacity=".18"/>
+</svg>
+</div></div>
+<div style="position:absolute;left:860px;top:520px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,#ff4a5e,#a3121f);border:10px solid #f0be46;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:900;color:#fff;text-shadow:0 6px 0 #4a0008;box-shadow:0 0 60px rgba(255,80,90,.7)">VS</div>
+<div class="chip" style="left:820px;top:820px;width:110px;height:110px;background:#d22a3c;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:820px;top:807px;width:110px;height:110px;background:#d22a3c;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:820px;top:794px;width:110px;height:110px;background:#d22a3c;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:820px;top:781px;width:110px;height:110px;background:#d22a3c;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div>
+<div class="chip" style="left:930px;top:830px;width:110px;height:110px;background:#1d63d8;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:930px;top:817px;width:110px;height:110px;background:#1d63d8;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:930px;top:804px;width:110px;height:110px;background:#1d63d8;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:930px;top:791px;width:110px;height:110px;background:#1d63d8;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:930px;top:778px;width:110px;height:110px;background:#1d63d8;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div>
+<div class="chip" style="left:1040px;top:820px;width:110px;height:110px;background:#26262d;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1040px;top:807px;width:110px;height:110px;background:#26262d;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div><div class="chip" style="left:1040px;top:794px;width:110px;height:110px;background:#26262d;box-shadow:0 6px 0 rgba(0,0,0,.45)"></div>
+<div style="position:absolute;left:0;right:0;bottom:44px;text-align:center;display:flex;gap:40px;justify-content:center">
+  <span class="pill" style="font-size:50px;padding:16px 50px">⚡ QUICK MATCH</span>
+  <span class="pill" style="font-size:50px;padding:16px 50px">✉ INVITE FRIENDS</span>
+</div>
+</div></body></html>
