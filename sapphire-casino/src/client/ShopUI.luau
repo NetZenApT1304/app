@@ -1,5 +1,6 @@
 -- Sapphire Boutique window: browse titles, card backs, table felts and the
 -- VIP pass, buy them with chips and equip / unequip what you own.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,7 +13,15 @@ local Cards = require(script.Parent.Cards)
 local C = Kit.Colors
 local SHOP = Config.Shop
 
-local TAB_LABELS = { Title = "🏷 TITLES", CardBack = "🂠 CARD BACKS", Felt = "🟩 FELTS", Pass = "⭐ VIP" }
+local TAB_LABELS = { Title = "🏷 TITLES", CardBack = "🂠 BACKS", Felt = "🟩 FELTS", Pass = "⭐ VIP", Exclusive = "💠 EXCLUSIVE" }
+local EXCLUSIVE_MESSAGE = "Robux-only card backs and felts. Just for looks: they never give chips or change any game."
+local ROBUX_GREEN = Color3.fromRGB(0, 160, 90)
+local EXCLUSIVE_GLOW = Color3.fromRGB(110, 220, 255)
+
+-- Which tab an item is listed under
+local function tabOf(item): string
+	return if item.Exclusive then "Exclusive" else item.Category
+end
 local DEFAULT_MESSAGE = "Spend your chips on style. Everything here is cosmetic."
 
 local ShopUI = {}
@@ -59,9 +68,9 @@ function ShopUI.new(ctx)
 	-- The footer explains the current tab (passes show their description).
 	local function tabMessage()
 		message.TextColor3 = C.SapphireLight
-		message.Text = DEFAULT_MESSAGE
+		message.Text = if tab == "Exclusive" then EXCLUSIVE_MESSAGE else DEFAULT_MESSAGE
 		for _, item in SHOP.Items do
-			if item.Category == tab and item.Description then
+			if tabOf(item) == tab and item.Description then
 				message.Text = item.Description
 				break
 			end
@@ -153,7 +162,82 @@ function ShopUI.new(ctx)
 		end
 	end
 
+	-- Real Game Pass prices, fetched from Roblox when the shop opens
+	local robuxPrices: { [number]: number } = {}
+	local function fetchPrices()
+		for _, item in SHOP.Items do
+			local passId = item.Exclusive and item.GamePassId
+			if type(passId) == "number" and passId > 0 and not robuxPrices[passId] then
+				local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, passId, Enum.InfoType.GamePass)
+				if ok and info and type(info.PriceInRobux) == "number" then
+					robuxPrices[passId] = info.PriceInRobux
+				end
+			end
+		end
+	end
+
+	local function exclusiveCard(item, order: number)
+		local isOwned = owned[item.Id] == true
+		local isEquipped = equipped[item.Category] == item.Id
+		local passId = item.GamePassId or 0
+		local price = robuxPrices[passId] or item.RobuxPrice or 0
+
+		local frame = Kit.make("Frame", {
+			BackgroundColor3 = Color3.fromRGB(18, 22, 50),
+			LayoutOrder = order,
+			Parent = grid,
+		}, {
+			Kit.corner(10),
+			Kit.stroke(if isEquipped then C.Gold else EXCLUSIVE_GLOW, if isEquipped then 3 else 2),
+			Kit.padding(8),
+		})
+		Kit.label("💠 " .. item.Name, { Size = UDim2.new(1, 0, 0, 22), TextColor3 = EXCLUSIVE_GLOW, MaxTextSize = 18, Parent = frame })
+		preview(item, frame)
+		Kit.label(if isOwned then "OWNED" else (if item.Category == "Felt" then "Table felt" else "Card back") .. "  ·  R$ " .. price, {
+			Size = UDim2.new(1, 0, 0, 20),
+			Position = UDim2.fromOffset(0, 86),
+			TextColor3 = if isOwned then Color3.fromRGB(120, 255, 140) else C.White,
+			MaxTextSize = 17,
+			Parent = frame,
+		})
+
+		local text, color, onClick
+		if isEquipped then
+			text, color = "EQUIPPED ✓", C.Gold
+			onClick = function()
+				task.spawn(call, "Unequip", item.Category)
+			end
+		elseif isOwned then
+			text, color = "EQUIP", C.Sapphire
+			onClick = function()
+				task.spawn(call, "Equip", item.Id)
+			end
+		elseif passId > 0 then
+			text, color = "BUY  R$ " .. price, ROBUX_GREEN
+			onClick = function()
+				MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, passId)
+			end
+		else
+			text, color = "COMING SOON", Color3.fromRGB(80, 80, 100)
+			onClick = function()
+				message.TextColor3 = C.SapphireLight
+				message.Text = "This item isn't on sale yet."
+			end
+		end
+		Kit.button(text, color, onClick, {
+			Size = UDim2.new(1, 0, 0, 36),
+			Position = UDim2.fromOffset(0, 112),
+			TextColor3 = if isEquipped then C.Black else C.White,
+			Font = Kit.TitleFont,
+			Parent = frame,
+		})
+	end
+
 	local function card(item, order: number)
+		if item.Exclusive then
+			exclusiveCard(item, order)
+			return
+		end
 		local isOwned = owned[item.Id] == true
 		local isEquipped = equipped[item.Category] == item.Id
 		local chips = Players.LocalPlayer:GetAttribute("Chips") or 0
@@ -216,7 +300,7 @@ function ShopUI.new(ctx)
 		end
 		local order = 0
 		for _, item in SHOP.Items do
-			if item.Category == tab then
+			if tabOf(item) == tab then
 				order += 1
 				card(item, order)
 			end
@@ -238,6 +322,14 @@ function ShopUI.new(ctx)
 	end
 	render()
 
+	-- After a Robux purchase, the server grants the item; refresh to show it
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(who, _passId, purchased)
+		if who == Players.LocalPlayer and purchased then
+			task.wait(1)
+			call("List")
+		end
+	end)
+
 	-- Prices turn gold / grey as your balance changes
 	Players.LocalPlayer:GetAttributeChangedSignal("Chips"):Connect(function()
 		if panel.Frame.Visible and not busy then
@@ -252,7 +344,10 @@ function ShopUI.new(ctx)
 				tab = wanted -- e.g. the VIP Lounge tile opens straight onto the pass
 			end
 			tabMessage()
-			task.spawn(call, "List")
+			task.spawn(function()
+				fetchPrices()
+				call("List")
+			end)
 		end,
 		Busy = function()
 			return busy

@@ -26,6 +26,7 @@ The **Sapphire Boutique** sells cosmetics for chips, all shown on screen:
 - **Card backs**: the face-down cards in blackjack and poker
 - **Table felts**: the cloth on your blackjack and poker tables
 - **VIP Lounge Pass** (10,000 chips, one-time)
+- **💠 Exclusive** card backs and felts, bought with **Robux** as Game Passes (purely cosmetic)
 
 There are also **global leaderboards** for Most Chips and Biggest Win, saved across every server. Every game has **sound effects**, and there's optional lounge music.
 
@@ -108,6 +109,16 @@ Settings are in `Config.Poker`:
 
 The bots estimate their chances by dealing out a few hundred random finishes of the hand, then weigh that against the pot odds. They have bottomless stacks; only your chips move. If you fold, the hand ends right away.
 
+## Robux exclusives
+
+The **💠 EXCLUSIVE** shop tab sells Robux-only card backs and felts as Game Passes. They start as "Coming soon" until you hook them up:
+
+1. Publish the game, then in **Creator Hub** open the experience and go to **Monetization > Passes**.
+2. Create a pass for each exclusive item: upload an icon, name it to match, and set a Robux price.
+3. Copy each pass's ID into that item's `GamePassId` in `Config.Shop.Items` (the `x_back_...` and `x_felt_...` entries).
+
+The shop shows the real price from Roblox; `RobuxPrice` is only a fallback. When someone buys a pass, the server checks ownership with Roblox, adds the item to their save and equips it. Passes bought on the website are picked up the next time they join. In Studio, purchase prompts are test purchases and don't charge real Robux.
+
 ## Player vs player
 
 Settings are in `Config.PvP`:
@@ -178,7 +189,8 @@ The server makes every decision: random results, bet checks, balances and payout
 
 Read this before you publish. Roblox does not allow gambling with Robux or anything that has real-world value.
 
-- **Never sell chips for Robux**. This includes Boutique items: they must stay chips-only (no developer products or game passes that give chips or bet multipliers).
+- **Never sell chips for Robux**, or anything that leads to chips: no developer products or game passes that give chips, bonuses, bet limits, better odds or VIP access. The VIP Lounge Pass stays chips-only because it includes free daily chips and higher limits.
+- The **💠 Exclusive** Robux items are fine only because they are purely cosmetic. Keep any future Robux items that way.
 - Don't let chips be traded, or exchanged for items that can be bought with Robux.
 - When you publish, fill in the **Maturity & Compliance questionnaire** honestly. It asks about simulated gambling, and the answer can affect your experience's age rating.
 

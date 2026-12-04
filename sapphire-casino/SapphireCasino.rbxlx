@@ -384,7 +384,8 @@ Config.Sounds = {
 
 -- Shop: cosmetics bought with chips. Prices are in chips.
 -- Category is "Title" (shown next to your name), "CardBack" (face-down cards) or "Felt" (your table cloth).
--- Keep the shop chips-only: never sell chips or these items for Robux (see README).
+-- Chip items stay chips-only. Robux is only for the Exclusive items below, which are
+-- purely cosmetic. Never sell chips, odds, bet limits or VIP for Robux (see README).
 local function seq(...: Color3): ColorSequence
 	local colors = { ... }
 	if #colors == 1 then
@@ -398,7 +399,8 @@ local function seq(...: Color3): ColorSequence
 end
 
 Config.Shop = {
-	Categories = { "Title", "CardBack", "Felt", "Pass" },
+	-- Shop tabs. "Exclusive" isn't a category: it lists the Robux-only items.
+	Categories = { "Title", "CardBack", "Felt", "Pass", "Exclusive" },
 	Items = {
 		-- Titles
 		{ Id = "title_rookie", Category = "Title", Name = "Lucky Rookie", Price = 100, Text = "Lucky Rookie", Color = Color3.fromRGB(200, 230, 255) },
@@ -429,6 +431,48 @@ Config.Shop = {
 		{ Id = "felt_crimson", Category = "Felt", Name = "Crimson Velvet", Price = 8000, Color = Color3.fromRGB(130, 15, 30), Rail = Color3.fromRGB(40, 20, 15) },
 		{ Id = "felt_blackgold", Category = "Felt", Name = "Black & Gold", Price = 25000, Color = Color3.fromRGB(22, 22, 26), Rail = Color3.fromRGB(240, 190, 70) },
 		{ Id = "felt_neon", Category = "Felt", Name = "Sapphire Neon", Price = 150000, Color = Color3.fromRGB(10, 60, 170), Rail = Color3.fromRGB(80, 220, 255) },
+
+		-- Exclusive: Robux-only cosmetics, sold as Game Passes.
+		-- PURELY COSMETIC: they must never give chips, odds, limits or VIP access.
+		-- Create a Game Pass for each in Creator Hub (Monetization > Passes),
+		-- set its price there, and paste its ID into GamePassId. RobuxPrice is
+		-- only shown until the real price loads. GamePassId = 0 shows "Coming soon".
+		{
+			Id = "x_back_galaxy",
+			Category = "CardBack",
+			Exclusive = true,
+			Name = "Midnight Galaxy",
+			GamePassId = 0,
+			RobuxPrice = 99,
+			Colors = seq(Color3.fromRGB(20, 10, 60), Color3.fromRGB(110, 40, 200), Color3.fromRGB(10, 20, 80)),
+			Accent = Color3.fromRGB(200, 170, 255),
+			Icon = "🌌",
+		},
+		{
+			Id = "x_back_supreme",
+			Category = "CardBack",
+			Exclusive = true,
+			Name = "Sapphire Supreme",
+			GamePassId = 0,
+			RobuxPrice = 149,
+			Colors = seq(Color3.fromRGB(0, 40, 140), Color3.fromRGB(90, 200, 255), Color3.fromRGB(0, 40, 140)),
+			Accent = Color3.fromRGB(255, 215, 90),
+			Icon = "💠",
+		},
+		{
+			Id = "x_back_inferno",
+			Category = "CardBack",
+			Exclusive = true,
+			Name = "Royal Inferno",
+			GamePassId = 0,
+			RobuxPrice = 199,
+			Colors = seq(Color3.fromRGB(255, 200, 40), Color3.fromRGB(230, 60, 20), Color3.fromRGB(90, 0, 10)),
+			Accent = Color3.fromRGB(255, 245, 200),
+			Icon = "🔥",
+		},
+		{ Id = "x_felt_ice", Category = "Felt", Exclusive = true, Name = "Diamond Ice", GamePassId = 0, RobuxPrice = 99, Color = Color3.fromRGB(90, 170, 210), Rail = Color3.fromRGB(235, 245, 255) },
+		{ Id = "x_felt_galaxy", Category = "Felt", Exclusive = true, Name = "Galaxy Velvet", GamePassId = 0, RobuxPrice = 149, Color = Color3.fromRGB(45, 15, 90), Rail = Color3.fromRGB(200, 120, 255) },
+		{ Id = "x_felt_rose", Category = "Felt", Exclusive = true, Name = "Rose Gold", GamePassId = 0, RobuxPrice = 199, Color = Color3.fromRGB(150, 70, 80), Rail = Color3.fromRGB(240, 190, 160) },
 
 		-- Passes (bought once, always active)
 		{
@@ -3485,6 +3529,7 @@ return Roulette
 -- felt on your tables. Purchases are saved with the rest of the player's data
 -- in Economy; what's equipped is mirrored into player attributes
 -- (TitleId, CardBack, Felt) so every client can draw it.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -3528,6 +3573,9 @@ function actions.Buy(player: Player, id: any)
 	if not item then
 		return fail("That item doesn't exist")
 	end
+	if item.Exclusive then
+		return fail("That one is bought with Robux") -- the client shows the Game Pass prompt
+	end
 	if Economy.Owns(player, item.Id) then
 		return fail("You already own " .. item.Name)
 	end
@@ -3565,7 +3613,49 @@ function actions.Unequip(player: Player, category: any)
 	return state(player)
 end
 
+-- Exclusive (Robux) items --------------------------------------------------
+-- Ownership comes from Roblox Game Passes. Owned passes are also recorded in
+-- the player's save so they show up instantly next time.
+
+local byPass: { [number]: any } = {}
+for _, item in Config.Shop.Items do
+	if item.Exclusive and type(item.GamePassId) == "number" and item.GamePassId > 0 then
+		byPass[item.GamePassId] = item
+	end
+end
+
+local function ownsPass(player: Player, passId: number): boolean
+	local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, passId)
+	return ok and owns == true
+end
+
+local function grantExclusive(player: Player, item, equip: boolean)
+	if not Economy.Owns(player, item.Id) then
+		Economy.Grant(player, item.Id)
+	end
+	if equip then
+		Economy.SetEquipped(player, item.Category, item.Id)
+		Shop.Apply(player)
+	end
+end
+
+local function syncPasses(player: Player)
+	for passId, item in byPass do
+		if not Economy.Owns(player, item.Id) and ownsPass(player, passId) then
+			grantExclusive(player, item, false)
+		end
+	end
+end
+
 function Shop.Init()
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, purchased: boolean)
+		local item = byPass[passId]
+		if purchased and item and Economy.IsReady(player) and ownsPass(player, passId) then
+			grantExclusive(player, item, true)
+			Remotes.Toast(player, "Thanks! " .. item.Name .. " is yours and equipped.", "win")
+		end
+	end)
+
 	Remotes.Functions.Shop.OnServerInvoke = function(player: Player, action: any, arg: any)
 		if not Economy.IsReady(player) then
 			return fail("Still loading...")
@@ -3577,11 +3667,16 @@ function Shop.Init()
 		return handler(player, arg)
 	end
 
-	-- Show saved cosmetics as soon as the player's inventory has loaded.
-	Economy.Loaded:Connect(Shop.Apply)
+	-- Show saved cosmetics as soon as the player's inventory has loaded,
+	-- then pick up any Game Passes bought outside the game.
+	local function ready(player: Player)
+		Shop.Apply(player)
+		task.spawn(syncPasses, player)
+	end
+	Economy.Loaded:Connect(ready)
 	for _, p in Players:GetPlayers() do
 		if Economy.IsReady(p) then
-			Shop.Apply(p)
+			ready(p)
 		end
 	end
 end
@@ -7361,6 +7456,7 @@ return RouletteUI
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX40"><Properties><string name="Name">ShopUI</string><ProtectedString name="Source"><![CDATA[-- Sapphire Boutique window: browse titles, card backs, table felts and the
 -- VIP pass, buy them with chips and equip / unequip what you own.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -7373,7 +7469,15 @@ local Cards = require(script.Parent.Cards)
 local C = Kit.Colors
 local SHOP = Config.Shop
 
-local TAB_LABELS = { Title = "🏷 TITLES", CardBack = "🂠 CARD BACKS", Felt = "🟩 FELTS", Pass = "⭐ VIP" }
+local TAB_LABELS = { Title = "🏷 TITLES", CardBack = "🂠 BACKS", Felt = "🟩 FELTS", Pass = "⭐ VIP", Exclusive = "💠 EXCLUSIVE" }
+local EXCLUSIVE_MESSAGE = "Robux-only card backs and felts. Just for looks: they never give chips or change any game."
+local ROBUX_GREEN = Color3.fromRGB(0, 160, 90)
+local EXCLUSIVE_GLOW = Color3.fromRGB(110, 220, 255)
+
+-- Which tab an item is listed under
+local function tabOf(item): string
+	return if item.Exclusive then "Exclusive" else item.Category
+end
 local DEFAULT_MESSAGE = "Spend your chips on style. Everything here is cosmetic."
 
 local ShopUI = {}
@@ -7420,9 +7524,9 @@ function ShopUI.new(ctx)
 	-- The footer explains the current tab (passes show their description).
 	local function tabMessage()
 		message.TextColor3 = C.SapphireLight
-		message.Text = DEFAULT_MESSAGE
+		message.Text = if tab == "Exclusive" then EXCLUSIVE_MESSAGE else DEFAULT_MESSAGE
 		for _, item in SHOP.Items do
-			if item.Category == tab and item.Description then
+			if tabOf(item) == tab and item.Description then
 				message.Text = item.Description
 				break
 			end
@@ -7514,7 +7618,82 @@ function ShopUI.new(ctx)
 		end
 	end
 
+	-- Real Game Pass prices, fetched from Roblox when the shop opens
+	local robuxPrices: { [number]: number } = {}
+	local function fetchPrices()
+		for _, item in SHOP.Items do
+			local passId = item.Exclusive and item.GamePassId
+			if type(passId) == "number" and passId > 0 and not robuxPrices[passId] then
+				local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, passId, Enum.InfoType.GamePass)
+				if ok and info and type(info.PriceInRobux) == "number" then
+					robuxPrices[passId] = info.PriceInRobux
+				end
+			end
+		end
+	end
+
+	local function exclusiveCard(item, order: number)
+		local isOwned = owned[item.Id] == true
+		local isEquipped = equipped[item.Category] == item.Id
+		local passId = item.GamePassId or 0
+		local price = robuxPrices[passId] or item.RobuxPrice or 0
+
+		local frame = Kit.make("Frame", {
+			BackgroundColor3 = Color3.fromRGB(18, 22, 50),
+			LayoutOrder = order,
+			Parent = grid,
+		}, {
+			Kit.corner(10),
+			Kit.stroke(if isEquipped then C.Gold else EXCLUSIVE_GLOW, if isEquipped then 3 else 2),
+			Kit.padding(8),
+		})
+		Kit.label("💠 " .. item.Name, { Size = UDim2.new(1, 0, 0, 22), TextColor3 = EXCLUSIVE_GLOW, MaxTextSize = 18, Parent = frame })
+		preview(item, frame)
+		Kit.label(if isOwned then "OWNED" else (if item.Category == "Felt" then "Table felt" else "Card back") .. "  ·  R$ " .. price, {
+			Size = UDim2.new(1, 0, 0, 20),
+			Position = UDim2.fromOffset(0, 86),
+			TextColor3 = if isOwned then Color3.fromRGB(120, 255, 140) else C.White,
+			MaxTextSize = 17,
+			Parent = frame,
+		})
+
+		local text, color, onClick
+		if isEquipped then
+			text, color = "EQUIPPED ✓", C.Gold
+			onClick = function()
+				task.spawn(call, "Unequip", item.Category)
+			end
+		elseif isOwned then
+			text, color = "EQUIP", C.Sapphire
+			onClick = function()
+				task.spawn(call, "Equip", item.Id)
+			end
+		elseif passId > 0 then
+			text, color = "BUY  R$ " .. price, ROBUX_GREEN
+			onClick = function()
+				MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, passId)
+			end
+		else
+			text, color = "COMING SOON", Color3.fromRGB(80, 80, 100)
+			onClick = function()
+				message.TextColor3 = C.SapphireLight
+				message.Text = "This item isn't on sale yet."
+			end
+		end
+		Kit.button(text, color, onClick, {
+			Size = UDim2.new(1, 0, 0, 36),
+			Position = UDim2.fromOffset(0, 112),
+			TextColor3 = if isEquipped then C.Black else C.White,
+			Font = Kit.TitleFont,
+			Parent = frame,
+		})
+	end
+
 	local function card(item, order: number)
+		if item.Exclusive then
+			exclusiveCard(item, order)
+			return
+		end
 		local isOwned = owned[item.Id] == true
 		local isEquipped = equipped[item.Category] == item.Id
 		local chips = Players.LocalPlayer:GetAttribute("Chips") or 0
@@ -7577,7 +7756,7 @@ function ShopUI.new(ctx)
 		end
 		local order = 0
 		for _, item in SHOP.Items do
-			if item.Category == tab then
+			if tabOf(item) == tab then
 				order += 1
 				card(item, order)
 			end
@@ -7599,6 +7778,14 @@ function ShopUI.new(ctx)
 	end
 	render()
 
+	-- After a Robux purchase, the server grants the item; refresh to show it
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(who, _passId, purchased)
+		if who == Players.LocalPlayer and purchased then
+			task.wait(1)
+			call("List")
+		end
+	end)
+
 	-- Prices turn gold / grey as your balance changes
 	Players.LocalPlayer:GetAttributeChangedSignal("Chips"):Connect(function()
 		if panel.Frame.Visible and not busy then
@@ -7613,7 +7800,10 @@ function ShopUI.new(ctx)
 				tab = wanted -- e.g. the VIP Lounge tile opens straight onto the pass
 			end
 			tabMessage()
-			task.spawn(call, "List")
+			task.spawn(function()
+				fetchPrices()
+				call("List")
+			end)
 		end,
 		Busy = function()
 			return busy

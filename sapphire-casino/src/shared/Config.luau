@@ -148,7 +148,8 @@ Config.Sounds = {
 
 -- Shop: cosmetics bought with chips. Prices are in chips.
 -- Category is "Title" (shown next to your name), "CardBack" (face-down cards) or "Felt" (your table cloth).
--- Keep the shop chips-only: never sell chips or these items for Robux (see README).
+-- Chip items stay chips-only. Robux is only for the Exclusive items below, which are
+-- purely cosmetic. Never sell chips, odds, bet limits or VIP for Robux (see README).
 local function seq(...: Color3): ColorSequence
 	local colors = { ... }
 	if #colors == 1 then
@@ -162,7 +163,8 @@ local function seq(...: Color3): ColorSequence
 end
 
 Config.Shop = {
-	Categories = { "Title", "CardBack", "Felt", "Pass" },
+	-- Shop tabs. "Exclusive" isn't a category: it lists the Robux-only items.
+	Categories = { "Title", "CardBack", "Felt", "Pass", "Exclusive" },
 	Items = {
 		-- Titles
 		{ Id = "title_rookie", Category = "Title", Name = "Lucky Rookie", Price = 100, Text = "Lucky Rookie", Color = Color3.fromRGB(200, 230, 255) },
@@ -193,6 +195,48 @@ Config.Shop = {
 		{ Id = "felt_crimson", Category = "Felt", Name = "Crimson Velvet", Price = 8000, Color = Color3.fromRGB(130, 15, 30), Rail = Color3.fromRGB(40, 20, 15) },
 		{ Id = "felt_blackgold", Category = "Felt", Name = "Black & Gold", Price = 25000, Color = Color3.fromRGB(22, 22, 26), Rail = Color3.fromRGB(240, 190, 70) },
 		{ Id = "felt_neon", Category = "Felt", Name = "Sapphire Neon", Price = 150000, Color = Color3.fromRGB(10, 60, 170), Rail = Color3.fromRGB(80, 220, 255) },
+
+		-- Exclusive: Robux-only cosmetics, sold as Game Passes.
+		-- PURELY COSMETIC: they must never give chips, odds, limits or VIP access.
+		-- Create a Game Pass for each in Creator Hub (Monetization > Passes),
+		-- set its price there, and paste its ID into GamePassId. RobuxPrice is
+		-- only shown until the real price loads. GamePassId = 0 shows "Coming soon".
+		{
+			Id = "x_back_galaxy",
+			Category = "CardBack",
+			Exclusive = true,
+			Name = "Midnight Galaxy",
+			GamePassId = 0,
+			RobuxPrice = 99,
+			Colors = seq(Color3.fromRGB(20, 10, 60), Color3.fromRGB(110, 40, 200), Color3.fromRGB(10, 20, 80)),
+			Accent = Color3.fromRGB(200, 170, 255),
+			Icon = "🌌",
+		},
+		{
+			Id = "x_back_supreme",
+			Category = "CardBack",
+			Exclusive = true,
+			Name = "Sapphire Supreme",
+			GamePassId = 0,
+			RobuxPrice = 149,
+			Colors = seq(Color3.fromRGB(0, 40, 140), Color3.fromRGB(90, 200, 255), Color3.fromRGB(0, 40, 140)),
+			Accent = Color3.fromRGB(255, 215, 90),
+			Icon = "💠",
+		},
+		{
+			Id = "x_back_inferno",
+			Category = "CardBack",
+			Exclusive = true,
+			Name = "Royal Inferno",
+			GamePassId = 0,
+			RobuxPrice = 199,
+			Colors = seq(Color3.fromRGB(255, 200, 40), Color3.fromRGB(230, 60, 20), Color3.fromRGB(90, 0, 10)),
+			Accent = Color3.fromRGB(255, 245, 200),
+			Icon = "🔥",
+		},
+		{ Id = "x_felt_ice", Category = "Felt", Exclusive = true, Name = "Diamond Ice", GamePassId = 0, RobuxPrice = 99, Color = Color3.fromRGB(90, 170, 210), Rail = Color3.fromRGB(235, 245, 255) },
+		{ Id = "x_felt_galaxy", Category = "Felt", Exclusive = true, Name = "Galaxy Velvet", GamePassId = 0, RobuxPrice = 149, Color = Color3.fromRGB(45, 15, 90), Rail = Color3.fromRGB(200, 120, 255) },
+		{ Id = "x_felt_rose", Category = "Felt", Exclusive = true, Name = "Rose Gold", GamePassId = 0, RobuxPrice = 199, Color = Color3.fromRGB(150, 70, 80), Rail = Color3.fromRGB(240, 190, 160) },
 
 		-- Passes (bought once, always active)
 		{
