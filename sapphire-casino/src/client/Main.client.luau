@@ -74,7 +74,7 @@ local function open(name: string, prompt: ProximityPrompt?)
 	current = game_
 	sourcePart = if prompt and prompt.Parent and prompt.Parent:IsA("BasePart") then prompt.Parent else nil
 	local model = if prompt then prompt:FindFirstAncestorOfClass("Model") else nil
-	game_.Open(model)
+	game_.Open(model, prompt)
 	game_.Panel.Frame.Visible = true
 	Kit.pop(game_.Panel.Frame)
 end
@@ -92,7 +92,12 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		return
 	end
 	local name = prompt:GetAttribute("Game")
-	if type(name) == "string" then
+	if name == "VIPBar" then
+		-- No window: just pour the drink
+		local ok, text = Remotes.ClaimBonus:InvokeServer("VIPDaily")
+		Sounds.Play(if ok then "Coins" else "Lose")
+		hud:Toast(text or "", if ok then "win" else "error")
+	elseif type(name) == "string" then
 		open(name, prompt)
 	end
 end)

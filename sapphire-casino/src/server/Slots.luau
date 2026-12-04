@@ -63,9 +63,15 @@ function Slots.Init()
 			return { ok = false, message = "Slow down!" }
 		end
 
-		local amount = Economy.CleanBet(bet, Config.Slots.MinBet, Config.Slots.MaxBet)
+		-- Diamond VIP machines in the lounge allow bigger bets, for pass holders only
+		local vipMachine = typeof(machine) == "Instance" and machine:HasTag("SlotMachine") and machine:GetAttribute("VIP") == true
+		if vipMachine and not Economy.IsVIP(player) then
+			return { ok = false, message = "Diamond VIP slots need a VIP Lounge Pass" }
+		end
+		local maxBet = if vipMachine then Config.VIP.SlotsMaxBet else Config.Slots.MaxBet
+		local amount = Economy.CleanBet(bet, Config.Slots.MinBet, maxBet)
 		if not amount then
-			return { ok = false, message = "Bet must be between " .. Config.Slots.MinBet .. " and " .. Config.Slots.MaxBet }
+			return { ok = false, message = "Bet must be between " .. Config.Slots.MinBet .. " and " .. maxBet }
 		end
 		if not Economy.TryDebit(player, amount) then
 			return { ok = false, message = "Not enough chips" }

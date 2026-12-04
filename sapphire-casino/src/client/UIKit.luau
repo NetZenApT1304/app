@@ -193,21 +193,25 @@ function Kit.panel(parent: Instance, title: string, width: number, height: numbe
 	}
 end
 
-export type BetSelector = { Frame: Frame, Get: () -> number, Set: (number) -> () }
+export type BetSelector = { Frame: Frame, Get: () -> number, Set: (number) -> (), SetMax: (number) -> () }
 
 local STEPS = { 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }
 
 -- [-]  250  [+]  stepping through common chip sizes between min and max.
 function Kit.betSelector(parent: Instance, min: number, max: number, default: number, props: { [string]: any }?): BetSelector
 	local steps = {}
-	for _, s in STEPS do
-		if s >= min and s <= max then
-			table.insert(steps, s)
+	local function buildSteps(newMax: number)
+		steps = {}
+		for _, s in STEPS do
+			if s >= min and s <= newMax then
+				table.insert(steps, s)
+			end
+		end
+		if steps[1] ~= min then
+			table.insert(steps, 1, min)
 		end
 	end
-	if steps[1] ~= min then
-		table.insert(steps, 1, min)
-	end
+	buildSteps(max)
 	local index = 1
 	for i, s in steps do
 		if s <= default then
@@ -251,6 +255,18 @@ function Kit.betSelector(parent: Instance, min: number, max: number, default: nu
 		Set = function(v: number)
 			for i, s in steps do
 				if s <= v then
+					index = i
+				end
+			end
+			render()
+		end,
+		-- Change the table limit (e.g. VIP tables), keeping the current bet if it still fits.
+		SetMax = function(newMax: number)
+			local current = steps[index]
+			buildSteps(newMax)
+			index = 1
+			for i, s in steps do
+				if s <= current then
 					index = i
 				end
 			end

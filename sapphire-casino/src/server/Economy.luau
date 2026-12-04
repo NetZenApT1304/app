@@ -14,6 +14,7 @@ type Profile = {
 	Chips: number,
 	LastDaily: number,
 	LastRefill: number,
+	LastVIPDaily: number,
 	BiggestWin: number,
 	Owned: { [string]: boolean }, -- shop item ids
 	Equipped: { [string]: string }, -- category -> item id
@@ -60,6 +61,7 @@ local function syncLeaderstats(player: Player)
 	if profile then
 		player:SetAttribute("Chips", profile.Chips)
 		player:SetAttribute("BiggestWin", profile.BiggestWin)
+		player:SetAttribute("VIP", profile.Owned[Config.VIP.PassId] == true)
 	end
 end
 
@@ -68,6 +70,7 @@ local function load(player: Player)
 		Chips = Config.StartingChips,
 		LastDaily = 0,
 		LastRefill = 0,
+		LastVIPDaily = 0,
 		BiggestWin = 0,
 		Owned = {},
 		Equipped = {},
@@ -91,6 +94,7 @@ local function load(player: Player)
 				profile.Chips = tonumber(data.Chips) or profile.Chips
 				profile.LastDaily = tonumber(data.LastDaily) or 0
 				profile.LastRefill = tonumber(data.LastRefill) or 0
+				profile.LastVIPDaily = tonumber(data.LastVIPDaily) or 0
 				profile.BiggestWin = tonumber(data.BiggestWin) or 0
 				if type(data.Owned) == "table" then
 					for id, owned in data.Owned do
@@ -138,6 +142,7 @@ local function save(player: Player)
 		Chips = profile.Chips,
 		LastDaily = profile.LastDaily,
 		LastRefill = profile.LastRefill,
+		LastVIPDaily = profile.LastVIPDaily,
 		BiggestWin = profile.BiggestWin,
 		Owned = profile.Owned,
 		Equipped = profile.Equipped,
@@ -171,7 +176,12 @@ function Economy.Grant(player: Player, itemId: string)
 	local profile = profiles[player]
 	if profile then
 		profile.Owned[itemId] = true
+		syncLeaderstats(player) -- updates the VIP attribute if this was the pass
 	end
+end
+
+function Economy.IsVIP(player: Player): boolean
+	return Economy.Owns(player, Config.VIP.PassId)
 end
 
 -- A copy of what the player owns and has equipped.
@@ -247,6 +257,17 @@ function Economy.Claim(player: Player, kind: string): (boolean, string)
 		profile.LastDaily = now
 		Economy.Credit(player, Config.DailyBonus)
 		return true, "Daily bonus: +" .. Util.FormatChips(Config.DailyBonus) .. " chips!"
+	elseif kind == "VIPDaily" then
+		if not profile.Owned[Config.VIP.PassId] then
+			return false, "The VIP bar is for VIP Lounge Pass holders."
+		end
+		local wait = profile.LastVIPDaily + Config.VIP.DailyBonusCooldown - now
+		if wait > 0 then
+			return false, string.format("Your next VIP drink is ready in %dh %dm", wait // 3600, (wait % 3600) // 60)
+		end
+		profile.LastVIPDaily = now
+		Economy.Credit(player, Config.VIP.DailyBonus)
+		return true, "🍸 Cheers, VIP! +" .. Util.FormatChips(Config.VIP.DailyBonus) .. " chips."
 	elseif kind == "Refill" then
 		if profile.Chips >= Config.BrokeRefillBelow then
 			return false, "Refills are only for players under " .. Config.BrokeRefillBelow .. " chips."

@@ -35,6 +35,7 @@ function BlackjackUI.new(ctx)
 	local panel = Kit.panel(ctx.Gui, "♠ BLACKJACK ♥", 600, 516, C.Gold)
 	local body = panel.Body
 	local busy = false
+	local tableModel: Instance? = nil
 
 	local felt = Kit.make("Frame", {
 		BackgroundColor3 = C.Felt,
@@ -142,7 +143,7 @@ function BlackjackUI.new(ctx)
 		if action == "Deal" then
 			shown.dealer, shown.player = 0, 0
 		end
-		local state = ctx.Remotes.Blackjack:InvokeServer(action, bet.Get())
+		local state = ctx.Remotes.Blackjack:InvokeServer(action, bet.Get(), tableModel)
 		busy = false
 		if state then
 			render(state)
@@ -189,7 +190,11 @@ function BlackjackUI.new(ctx)
 
 	return {
 		Panel = panel,
-		Open = function()
+		Open = function(source: Instance?)
+			tableModel = source
+			local vip = source ~= nil and source:GetAttribute("VIP") == true
+			panel.SetTitle(if vip then "⭐ VIP HIGH LIMIT BLACKJACK ⭐" else "♠ BLACKJACK ♥")
+			bet.SetMax(if vip then Config.VIP.BlackjackMaxBet else BC.MaxBet)
 			-- Pick up a hand that was left in progress
 			task.spawn(act, "View")
 		end,

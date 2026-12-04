@@ -176,6 +176,9 @@ function SlotsUI.new(ctx)
 		Panel = panel,
 		Open = function(source: Instance?)
 			machine = source
+			local vip = source ~= nil and source:GetAttribute("VIP") == true
+			panel.SetTitle(if vip then "💎 DIAMOND VIP SLOTS 💎" else "💎 SAPPHIRE 7s 💎")
+			bet.SetMax(if vip then Config.VIP.SlotsMaxBet else SC.MaxBet)
 		end,
 		Busy = function()
 			return spinning

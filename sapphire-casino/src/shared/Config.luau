@@ -126,7 +126,7 @@ local function seq(...: Color3): ColorSequence
 end
 
 Config.Shop = {
-	Categories = { "Title", "Trail", "Aura" },
+	Categories = { "Title", "Trail", "Aura", "Pass" },
 	Items = {
 		-- Titles
 		{ Id = "title_rookie", Category = "Title", Name = "Lucky Rookie", Price = 100, Text = "Lucky Rookie", Color = Color3.fromRGB(200, 230, 255) },
@@ -162,7 +162,25 @@ Config.Shop = {
 		{ Id = "aura_smoke", Category = "Aura", Name = "Golden Haze", Price = 8000, Effect = "Smoke", Color = Color3.fromRGB(255, 210, 90) },
 		{ Id = "aura_fire", Category = "Aura", Name = "Blue Flames", Price = 25000, Effect = "Fire", Color = Color3.fromRGB(60, 150, 255) },
 		{ Id = "aura_royal", Category = "Aura", Name = "Royal Radiance", Price = 150000, Effect = "Royal", Color = Color3.fromRGB(170, 90, 255) },
+
+		-- Passes (bought once, always active)
+		{
+			Id = "vip_lounge",
+			Category = "Pass",
+			Name = "VIP Lounge Pass",
+			Price = 10000,
+			Description = "Lifetime entry to the VIP Lounge: Diamond slots (max bet 10K), a high-limit blackjack table (max bet 50K) and 50 free chips a day at the VIP bar.",
+		},
 	},
+}
+
+-- VIP Lounge (unlocked by the pass above)
+Config.VIP = {
+	PassId = "vip_lounge",
+	DailyBonus = 50,
+	DailyBonusCooldown = 20 * 60 * 60,
+	SlotsMaxBet = 10000,
+	BlackjackMaxBet = 50000,
 }
 
 -- Quick lookup by id

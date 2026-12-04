@@ -11,7 +11,8 @@ local Sounds = require(script.Parent.Sounds)
 local C = Kit.Colors
 local SHOP = Config.Shop
 
-local TAB_LABELS = { Title = "🏷 TITLES", Trail = "✨ TRAILS", Aura = "🔥 AURAS" }
+local TAB_LABELS = { Title = "🏷 TITLES", Trail = "✨ TRAILS", Aura = "🔥 AURAS", Pass = "⭐ VIP" }
+local DEFAULT_MESSAGE = "Spend your chips on style. Everything here is cosmetic."
 local AURA_ICONS = { Sparkles = "✨", Glow = "💡", Smoke = "🌫", Fire = "🔥", Royal = "👑" }
 
 local ShopUI = {}
@@ -45,7 +46,7 @@ function ShopUI.new(ctx)
 		}),
 	})
 
-	local message = Kit.label("Spend your chips on style. Everything here is cosmetic.", {
+	local message = Kit.label(DEFAULT_MESSAGE, {
 		Size = UDim2.new(1, 0, 0, 30),
 		Position = UDim2.new(0, 0, 1, -34),
 		TextColor3 = C.SapphireLight,
@@ -54,6 +55,18 @@ function ShopUI.new(ctx)
 	})
 
 	local render -- forward declaration
+
+	-- The footer explains the current tab (passes show their description).
+	local function tabMessage()
+		message.TextColor3 = C.SapphireLight
+		message.Text = DEFAULT_MESSAGE
+		for _, item in SHOP.Items do
+			if item.Category == tab and item.Description then
+				message.Text = item.Description
+				break
+			end
+		end
+	end
 
 	local function apply(result)
 		if result and result.ok then
@@ -115,6 +128,17 @@ function ShopUI.new(ctx)
 				Transparency = NumberSequence.new(0, 0.7),
 				Parent = bar,
 			})
+		elseif item.Category == "Pass" then
+			box.BackgroundColor3 = Color3.fromRGB(25, 18, 5)
+			Kit.stroke(C.Gold, 2).Parent = box
+			Kit.label("⭐ VIP ⭐", {
+				Size = UDim2.new(1, -10, 1, -10),
+				Position = UDim2.fromOffset(5, 5),
+				TextColor3 = C.Gold,
+				Font = Kit.TitleFont,
+				MaxTextSize = 30,
+				Parent = box,
+			})
 		else
 			local orb = Kit.make("Frame", {
 				BackgroundColor3 = item.Color,
@@ -152,7 +176,9 @@ function ShopUI.new(ctx)
 		})
 
 		local text, color, action, arg
-		if isEquipped then
+		if item.Category == "Pass" and isOwned then
+			text, color, action = "ACTIVE ✓", C.Gold, nil
+		elseif isEquipped then
 			text, color, action, arg = "EQUIPPED ✓", C.Gold, "Unequip", item.Category
 		elseif isOwned then
 			text, color, action, arg = "EQUIP", C.Sapphire, "Equip", item.Id
@@ -162,11 +188,16 @@ function ShopUI.new(ctx)
 			action, arg = "Buy", item.Id
 		end
 		Kit.button(text, color, function()
-			task.spawn(call, action, arg)
+			if action then
+				task.spawn(call, action, arg)
+			else
+				message.TextColor3 = C.Gold
+				message.Text = "You're a VIP! Head through the gold door behind the table games."
+			end
 		end, {
 			Size = UDim2.new(1, 0, 0, 36),
 			Position = UDim2.fromOffset(0, 112),
-			TextColor3 = if isEquipped then C.Black else C.White,
+			TextColor3 = if isEquipped or (item.Category == "Pass" and isOwned) then C.Black else C.White,
 			Font = Kit.TitleFont,
 			Parent = frame,
 		})
@@ -194,6 +225,7 @@ function ShopUI.new(ctx)
 		local count = #SHOP.Categories
 		tabButtons[category] = Kit.button(TAB_LABELS[category] or category, C.Sapphire, function()
 			tab = category
+			tabMessage()
 			render()
 		end, {
 			Size = UDim2.new(1 / count, -6, 0, 42),
@@ -213,9 +245,12 @@ function ShopUI.new(ctx)
 
 	return {
 		Panel = panel,
-		Open = function()
-			message.TextColor3 = C.SapphireLight
-			message.Text = "Spend your chips on style. Everything here is cosmetic."
+		Open = function(_source: Instance?, prompt: ProximityPrompt?)
+			local wanted = prompt and prompt:GetAttribute("Tab")
+			if type(wanted) == "string" and table.find(SHOP.Categories, wanted) then
+				tab = wanted -- e.g. the bouncer opens straight onto the VIP pass
+			end
+			tabMessage()
 			task.spawn(call, "List")
 		end,
 		Busy = function()

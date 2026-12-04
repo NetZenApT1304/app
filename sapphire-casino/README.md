@@ -10,6 +10,8 @@ There are also **global leaderboards** for Most Chips and Biggest Win, saved acr
 
 The **Sapphire Boutique** in the lobby (or the 🛍 SHOP button) sells cosmetics for chips: overhead **titles**, **trails** and **auras** (sparkles, glow, haze, blue flames, royal radiance). Prices run from 100 to 150,000 chips. Purchases are saved, and players can equip or unequip them anytime.
 
+The Boutique also sells the **VIP Lounge Pass** (10,000 chips, one-time). It unlocks the **VIP Lounge**, a private room behind the table games. A velvet rope, a bouncer and a glowing gold door keep everyone else out. Inside are Diamond VIP slots (max bet 10,000), a black-and-gold high-limit blackjack table (max bet 50,000), a VIP bar that pours 50 free chips a day, couches, an aquarium and a chandelier.
+
 New players start with **50 chips**, and the Cashier gives **10 free chips a day**.
 
 There's also the **outside plaza** (red carpet, marquee sign, pylon, palm trees), a **lobby** with a spinning sapphire statue and chandeliers, and a **Cashier**. The Cashier gives a daily bonus and a small refill for players who go broke.
@@ -74,6 +76,10 @@ Items are listed in `Config.Shop.Items`. To add one, copy a line, give it a new 
 
 Don't change or reuse an existing `Id`, because that's what players' saves remember.
 
+The VIP pass price is on its `vip_lounge` entry. The lounge perks (bar bonus, VIP bet limits) are in `Config.VIP`.
+
+**How the VIP door works:** VIP players' characters go in a `VIPPlayer` collision group that passes through the door's `VIPDoor` group. Non-VIPs bump into the door. As a backstop against exploiters, the server also moves anyone without the pass back out of the lounge.
+
 ## Leaderboards
 
 The two boards are stored in OrderedDataStores. Scores are submitted every time a player's chips are saved (when they leave, plus every 2 minutes), and the boards refresh every minute. Players who are in the server right now show their live numbers straight away. Without DataStore access in Studio, the boards show only the current server's players.
@@ -101,6 +107,7 @@ src/
             Economy      chip balances, DataStore saving, daily bonus/refill
             Leaderboards global Most Chips / Biggest Win boards
             Shop         Boutique purchases, equipping, titles/trails/auras on characters
+            VIPLounge    VIP door access and keeping non-VIPs out
             Slots, Blackjack, Roulette, HorseRacing   game logic
             Remotes      RemoteEvents/Functions the client uses
   client/   Main         opens a game window from a ProximityPrompt; spins the gems
@@ -126,4 +133,4 @@ Roblox's policies change, so check the current [Community Standards](https://en.
 - Splitting pairs in blackjack, and shared multiplayer blackjack seats
 - A progressive jackpot pooled across all slot machines
 - Real horse meshes and animated legs
-- More shop items: pets, hats, emotes, or a VIP lounge pass
+- More shop items: pets, hats or emotes

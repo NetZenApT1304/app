@@ -7,6 +7,7 @@
 --   -40..40       Lobby (front) and Table Games (back)
 --   x > 40        Electric Derby
 local Lighting = game:GetService("Lighting")
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -177,7 +178,12 @@ local function buildShell()
 
 	-- Walls
 	local wallColor = Color3.fromRGB(22, 26, 48)
-	box("BackWall", Vector3.new(W + 4, HEIGHT, 2), CFrame.new(0, HEIGHT / 2, -81), wallColor, nil, f)
+	-- Back wall, with a doorway in the middle that leads to the VIP Lounge
+	local vipDoor = 6 -- half-width
+	local backW = (W / 2 + 2) - vipDoor
+	box("BackWallL", Vector3.new(backW, HEIGHT, 2), CFrame.new(-(vipDoor + backW / 2), HEIGHT / 2, -81), wallColor, nil, f)
+	box("BackWallR", Vector3.new(backW, HEIGHT, 2), CFrame.new(vipDoor + backW / 2, HEIGHT / 2, -81), wallColor, nil, f)
+	box("BackLintel", Vector3.new(vipDoor * 2, HEIGHT - 12, 2), CFrame.new(0, 12 + (HEIGHT - 12) / 2, -81), wallColor, nil, f)
 	box("LeftWall", Vector3.new(2, HEIGHT, D + 4), CFrame.new(-121, HEIGHT / 2, 0), wallColor, nil, f)
 	box("RightWall", Vector3.new(2, HEIGHT, D + 4), CFrame.new(121, HEIGHT / 2, 0), wallColor, nil, f)
 	local door = 14 -- half-width of the entrance
@@ -189,7 +195,9 @@ local function buildShell()
 
 	-- Neon trim around the room, top and bottom
 	for _, y in { 0.6, HEIGHT - 1.5 } do
-		box("Trim", Vector3.new(W, 0.5, 0.3), CFrame.new(0, y, -79.9), C.SapphireLight, Enum.Material.Neon, f)
+		-- (split around the VIP doorway)
+		box("Trim", Vector3.new(W / 2 - 7, 0.5, 0.3), CFrame.new(-(W / 4 + 3.5), y, -79.9), C.SapphireLight, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(W / 2 - 7, 0.5, 0.3), CFrame.new(W / 4 + 3.5, y, -79.9), C.SapphireLight, Enum.Material.Neon, f)
 		box("Trim", Vector3.new(0.3, 0.5, D), CFrame.new(-119.9, y, 0), C.SapphireLight, Enum.Material.Neon, f)
 		box("Trim", Vector3.new(0.3, 0.5, D), CFrame.new(119.9, y, 0), C.SapphireLight, Enum.Material.Neon, f)
 	end
@@ -356,14 +364,14 @@ end
 
 local SLOT_TOPPERS = { C.SapphireLight, C.Gold, Color3.fromRGB(200, 60, 255), Color3.fromRGB(255, 60, 120) }
 
-local function slotMachine(cf: CFrame, index: number, parent: Instance)
-	local m = model("SlotMachine", parent)
-	local topperColor = SLOT_TOPPERS[(index % #SLOT_TOPPERS) + 1]
+local function slotMachine(cf: CFrame, index: number, parent: Instance, vip: boolean?)
+	local m = model(if vip then "VIPSlotMachine" else "SlotMachine", parent)
+	local topperColor = if vip then C.Gold else SLOT_TOPPERS[(index % #SLOT_TOPPERS) + 1]
 
 	local cabinet = box("Cabinet", Vector3.new(4, 6, 3), cf * CFrame.new(0, 3.2, 0), Color3.fromRGB(30, 32, 50), Enum.Material.Metal, m)
 	box("Trim", Vector3.new(4.2, 0.3, 3.2), cf * CFrame.new(0, 5.2, 0), C.Gold, Enum.Material.Metal, m)
 	local topper = box("Topper", Vector3.new(4.2, 1.4, 3.2), cf * CFrame.new(0, 6.9, 0), topperColor, Enum.Material.Neon, m)
-	sign(topper, Enum.NormalId.Front, "SAPPHIRE 7s", C.White)
+	sign(topper, Enum.NormalId.Front, if vip then "💎 DIAMOND VIP" else "SAPPHIRE 7s", if vip then C.Black else C.White)
 	box("ButtonPanel", Vector3.new(3.6, 0.3, 1.1), cf * CFrame.new(0, 2.8, -1.9), C.Gold, Enum.Material.Metal, m)
 	box("SpinButton", Vector3.new(0.6, 0.2, 0.6), cf * CFrame.new(1.1, 3.0, -2.0), C.Red, Enum.Material.Neon, m)
 
@@ -395,8 +403,11 @@ local function slotMachine(cf: CFrame, index: number, parent: Instance)
 	cylinder("StoolSeat", 0.5, 2.4, cf * CFrame.new(0, 2.3, -4.2), C.Red, Enum.Material.Fabric, m)
 	box("StoolLeg", Vector3.new(0.4, 2.1, 0.4), cf * CFrame.new(0, 1.05, -4.2), C.Gold, Enum.Material.Metal, m)
 
-	prompt(cabinet, "Slots", "Play Slots", "Sapphire 7s")
+	prompt(cabinet, "Slots", "Play Slots", if vip then "Diamond VIP Slots" else "Sapphire 7s")
 	m:AddTag("SlotMachine")
+	if vip then
+		m:SetAttribute("VIP", true)
+	end
 end
 
 local function buildSlots()
@@ -430,13 +441,16 @@ end
 
 -- Table games ---------------------------------------------------------------
 
-local function blackjackTable(cf: CFrame, parent: Instance)
-	local m = model("BlackjackTable", parent)
+local function blackjackTable(cf: CFrame, parent: Instance, vip: boolean?)
+	local m = model(if vip then "VIPBlackjackTable" else "BlackjackTable", parent)
 	box("Base", Vector3.new(6, 3, 3), cf * CFrame.new(0, 1.7, 0), Color3.fromRGB(40, 25, 15), Enum.Material.Wood, m)
 	cylinder("Rail", 0.7, 15, cf * CFrame.new(0, 3.4, 0), Color3.fromRGB(70, 35, 20), Enum.Material.Wood, m)
-	local felt = cylinder("Felt", 0.5, 14, cf * CFrame.new(0, 3.6, 0), C.Felt, Enum.Material.Fabric, m)
+	local felt = cylinder("Felt", 0.5, 14, cf * CFrame.new(0, 3.6, 0), if vip then Color3.fromRGB(15, 15, 20) else C.Felt, Enum.Material.Fabric, m)
 	local banner = box("FeltText", Vector3.new(8, 0.05, 2), cf * CFrame.new(0, 3.88, -1.5), C.Felt, Enum.Material.Fabric, m)
-	sign(banner, Enum.NormalId.Top, "BLACKJACK PAYS 3 TO 2", C.Gold)
+	if vip then
+		banner.Color = felt.Color
+	end
+	sign(banner, Enum.NormalId.Top, if vip then "VIP HIGH LIMIT · PAYS 3 TO 2" else "BLACKJACK PAYS 3 TO 2", C.Gold)
 	box("ChipRack", Vector3.new(4, 0.5, 1.2), cf * CFrame.new(0, 4.1, 5), C.Black, nil, m)
 	for i = -1.5, 1.5, 0.5 do
 		cylinder("Chips", 0.4, 0.5, cf * CFrame.new(i, 4.5, 5), if i % 1 == 0 then C.Red else C.Sapphire, nil, m)
@@ -448,7 +462,16 @@ local function blackjackTable(cf: CFrame, parent: Instance)
 		cylinder("StoolSeat", 0.5, 2.4, pos * CFrame.new(0, 2.5, 0), C.Red, Enum.Material.Fabric, m)
 		box("StoolLeg", Vector3.new(0.4, 2.3, 0.4), pos * CFrame.new(0, 1.15, 0), C.Gold, Enum.Material.Metal, m)
 	end
-	prompt(felt, "Blackjack", "Play Blackjack", "Blackjack Table")
+	prompt(felt, "Blackjack", "Play Blackjack", if vip then "VIP High Limit Blackjack" else "Blackjack Table")
+	m:AddTag("BlackjackTable")
+	if vip then
+		m:SetAttribute("VIP", true)
+		local rail = m:FindFirstChild("Rail") :: BasePart?
+		if rail then
+			rail.Color = C.Gold
+			rail.Material = Enum.Material.Metal
+		end
+	end
 end
 
 local function rouletteTable(cf: CFrame, parent: Instance)
@@ -490,9 +513,129 @@ local function buildTables()
 		local rl = Vector3.new(20, 0.2, z)
 		rouletteTable(CFrame.lookAt(rl, rl + Vector3.zAxis), f)
 	end
-	-- A raised "high limit" lounge sign
-	local hl = box("HighLimit", Vector3.new(24, 4, 1), CFrame.lookAt(Vector3.new(0, 14, -78.5), Vector3.new(0, 14, 0)), C.SapphireDark, nil, f)
-	sign(hl, Enum.NormalId.Front, "HIGH LIMIT ROOM", C.Gold)
+end
+
+-- VIP Lounge: a private room behind the table games ----------------------------
+
+local function buildLounge()
+	local f = folder("VIPLounge")
+	local x0, x1, z0, z1, h = -40, 40, -130, -82, 24 -- interior bounds
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local w, d = x1 - x0, z1 - z0
+	local wall = Color3.fromRGB(18, 12, 6)
+
+	-- Shell
+	box("Floor", Vector3.new(w + 4, 1, d + 2), CFrame.new(cx, -0.5, cz - 1), Color3.fromRGB(15, 15, 18), Enum.Material.Marble, f)
+	box("Runner", Vector3.new(8, 0.2, d - 6), CFrame.new(0, 0.1, cz - 1), Color3.fromRGB(120, 20, 30), Enum.Material.Fabric, f)
+	box("WallL", Vector3.new(2, h, d + 2), CFrame.new(x0 - 1, h / 2, cz - 1), wall, Enum.Material.Wood, f)
+	box("WallR", Vector3.new(2, h, d + 2), CFrame.new(x1 + 1, h / 2, cz - 1), wall, Enum.Material.Wood, f)
+	box("WallBack", Vector3.new(w + 4, h, 2), CFrame.new(cx, h / 2, z0 - 1), wall, Enum.Material.Wood, f)
+	box("Ceiling", Vector3.new(w + 4, 1, d + 4), CFrame.new(cx, h + 0.5, cz - 1), Color3.fromRGB(10, 8, 5), nil, f)
+	for _, y in { 0.6, h - 1.5 } do
+		box("Trim", Vector3.new(0.3, 0.5, d), CFrame.new(x0 + 0.1, y, cz), C.Gold, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(0.3, 0.5, d), CFrame.new(x1 - 0.1, y, cz), C.Gold, Enum.Material.Neon, f)
+		box("Trim", Vector3.new(w, 0.5, 0.3), CFrame.new(cx, y, z0 + 0.1), C.Gold, Enum.Material.Neon, f)
+	end
+
+	-- Chandelier
+	local chPos = Vector3.new(0, h - 5, cz)
+	for ring = 1, 3 do
+		for i = 0, 11 do
+			local a = i / 12 * math.pi * 2
+			ball("Crystal", 0.8, CFrame.new(chPos + Vector3.new(math.cos(a) * ring * 1.6, -ring, math.sin(a) * ring * 1.6)), Color3.fromRGB(255, 235, 190), Enum.Material.Neon, f)
+		end
+	end
+	local core = ball("ChandelierCore", 2.2, CFrame.new(chPos), C.Gold, Enum.Material.Neon, f)
+	light(core, Color3.fromRGB(255, 220, 160), 50, 2)
+
+	-- The door: a gold force field that only VIP players can walk through
+	local door = box("VIPDoor", Vector3.new(12, 12, 1), CFrame.new(0, 6, -81), C.Gold, Enum.Material.ForceField, f)
+	door.Transparency = 0.2
+	door.CollisionGroup = "VIPDoor"
+	for _, x in { -6.6, 6.6 } do
+		box("DoorPillar", Vector3.new(1.2, 12, 2.4), CFrame.new(x, 6, -81), C.Gold, Enum.Material.Metal, f)
+	end
+	bigSign("⭐ VIP LOUNGE ⭐", Vector3.new(0, 16, -79.4), Vector3.zAxis, Vector2.new(20, 4), C.Gold, C.Red)
+
+	-- Velvet ropes leading up to the door
+	for _, x in { -6, 6 } do
+		for _, z in { -78, -72 } do
+			cylinder("Stanchion", 3, 0.5, CFrame.new(x, 1.5, z), C.Gold, Enum.Material.Metal, f)
+			ball("StanchionTop", 0.8, CFrame.new(x, 3.1, z), C.Gold, Enum.Material.Metal, f)
+		end
+		box("Rope", Vector3.new(0.3, 0.3, 6), CFrame.new(x, 2.7, -75), C.Red, Enum.Material.Fabric, f)
+	end
+
+	-- Bouncer: talk to him to buy the pass
+	local bouncerCf = CFrame.lookAt(Vector3.new(10, 0, -78), Vector3.new(10, 0, -60))
+	staff(bouncerCf, C.Black, f)
+	local podium = box("BouncerPodium", Vector3.new(2.4, 3.6, 1.6), bouncerCf * CFrame.new(0, 1.8, -2), C.Black, Enum.Material.Metal, f)
+	local podiumSign = box("PodiumSign", Vector3.new(2.2, 1, 0.2), bouncerCf * CFrame.new(0, 3, -2.85), C.Black, nil, f)
+	sign(podiumSign, Enum.NormalId.Front, "VIP ONLY", C.Gold)
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = "Talk to the Bouncer"
+	pp.ObjectText = "VIP Lounge"
+	pp.MaxActivationDistance = 10
+	pp.RequiresLineOfSight = false
+	pp:SetAttribute("Game", "Shop")
+	pp:SetAttribute("Tab", "Pass")
+	pp.Parent = podium
+
+	-- Diamond VIP slots along the left wall
+	local i = 0
+	for z = -92, -120, -7 do
+		i += 1
+		local pos = Vector3.new(x0 + 4, 0.2, z)
+		slotMachine(CFrame.lookAt(pos, pos + Vector3.xAxis), i, f, true)
+	end
+
+	-- High limit blackjack
+	local bj = Vector3.new(16, 0.2, -98)
+	blackjackTable(CFrame.lookAt(bj, bj + Vector3.zAxis), f, true)
+
+	-- VIP bar along the back wall
+	local barCf = CFrame.lookAt(Vector3.new(0, 0, z0 + 6), Vector3.new(0, 0, 0))
+	local bar = box("BarCounter", Vector3.new(26, 4, 3), barCf * CFrame.new(0, 2, 0), Color3.fromRGB(40, 20, 10), Enum.Material.Wood, f)
+	box("BarTop", Vector3.new(26.4, 0.3, 3.4), barCf * CFrame.new(0, 4.15, 0), C.Gold, Enum.Material.Metal, f)
+	box("BarShelf", Vector3.new(24, 0.3, 1.2), barCf * CFrame.new(0, 7, 4.4), C.Gold, Enum.Material.Metal, f)
+	local bottleColors = { C.SapphireLight, C.Red, Color3.fromRGB(80, 220, 120), C.Gold, Color3.fromRGB(200, 80, 255) }
+	for b = 0, 10 do
+		cylinder("Bottle", 1.6, 0.6, barCf * CFrame.new(-10 + b * 2, 8, 4.4), bottleColors[(b % #bottleColors) + 1], Enum.Material.Neon, f)
+	end
+	for sx = -9, 9, 4.5 do
+		cylinder("BarStool", 0.5, 2.2, barCf * CFrame.new(sx, 2.6, -3.2), C.Red, Enum.Material.Fabric, f)
+		box("BarStoolLeg", Vector3.new(0.4, 2.4, 0.4), barCf * CFrame.new(sx, 1.2, -3.2), C.Gold, Enum.Material.Metal, f)
+	end
+	staff(barCf * CFrame.new(0, 0, 3), C.Gold, f)
+	local barSign = box("BarSign", Vector3.new(14, 3, 0.6), barCf * CFrame.new(0, 13, 5), C.Black, nil, f)
+	sign(barSign, Enum.NormalId.Front, "🍸 VIP BAR", C.Gold)
+	prompt(bar, "VIPBar", "Grab a VIP Drink", "+" .. Config.VIP.DailyBonus .. " chips daily")
+
+	-- Lounge seating
+	for _, z in { -88, -96 } do
+		local facing = if z == -88 then -1 else 1
+		local seatCf = CFrame.lookAt(Vector3.new(30, 0, z), Vector3.new(30, 0, z + facing))
+		box("Couch", Vector3.new(10, 1.6, 3.5), seatCf * CFrame.new(0, 0.8, 0), Color3.fromRGB(110, 20, 40), Enum.Material.Fabric, f)
+		box("CouchBack", Vector3.new(10, 3, 1), seatCf * CFrame.new(0, 2, 1.6), Color3.fromRGB(110, 20, 40), Enum.Material.Fabric, f)
+	end
+	box("CoffeeTable", Vector3.new(6, 1.4, 3), CFrame.new(30, 0.7, -92), C.Gold, Enum.Material.Glass, f)
+
+	-- Aquarium wall
+	local tank = box("Aquarium", Vector3.new(0.6, 10, 22), CFrame.new(x1 - 0.5, 7, -112), Color3.fromRGB(40, 140, 255), Enum.Material.Glass, f)
+	tank.Transparency = 0.35
+	light(tank, Color3.fromRGB(60, 160, 255), 25, 1.5)
+	local fishColors = { C.Gold, Color3.fromRGB(255, 120, 40), C.Red, C.White }
+	for fsh = 1, 8 do
+		local fish = box("Fish", Vector3.new(0.3, 0.6, 1.2), CFrame.new(x1 - 0.5, 3.5 + (fsh * 1.3) % 7, -121 + fsh * 2.2), fishColors[(fsh % #fishColors) + 1], Enum.Material.Neon, f)
+		fish.CanCollide = false
+	end
+
+	return {
+		Door = door,
+		Min = Vector3.new(x0, -5, z0),
+		Max = Vector3.new(x1, h + 5, z1),
+		Outside = CFrame.new(0, 3, -70),
+	}
 end
 
 -- Electric Derby (horse racing) ------------------------------------------------
@@ -709,6 +852,14 @@ function MapBuilder.Build()
 	clearDefaults()
 	setupLighting()
 
+	-- Collision groups for the VIP door: VIP players pass through it, everyone else bumps into it.
+	for _, group in { "VIPDoor", "VIPPlayer" } do
+		if not PhysicsService:IsCollisionGroupRegistered(group) then
+			PhysicsService:RegisterCollisionGroup(group)
+		end
+	end
+	PhysicsService:CollisionGroupSetCollidable("VIPDoor", "VIPPlayer", false)
+
 	root = Instance.new("Folder")
 	root.Name = "SapphireCasino"
 	root.Parent = workspace
@@ -721,6 +872,7 @@ function MapBuilder.Build()
 	return {
 		Track = buildDerby(),
 		Leaderboards = buildLeaderboards(),
+		Lounge = buildLounge(),
 	}
 end
 

@@ -143,13 +143,19 @@ end
 
 local actions = {}
 
-function actions.Deal(player: Player, t: Table, bet: any)
+function actions.Deal(player: Player, t: Table, bet: any, tableModel: any)
 	if t.Phase ~= "Idle" then
 		return fail("Finish your current hand first")
 	end
-	local amount = Economy.CleanBet(bet, Config.Blackjack.MinBet, Config.Blackjack.MaxBet)
+	-- The VIP high limit table allows bigger bets, for pass holders only
+	local vipTable = typeof(tableModel) == "Instance" and tableModel:HasTag("BlackjackTable") and tableModel:GetAttribute("VIP") == true
+	if vipTable and not Economy.IsVIP(player) then
+		return fail("This table is for VIP Lounge Pass holders")
+	end
+	local maxBet = if vipTable then Config.VIP.BlackjackMaxBet else Config.Blackjack.MaxBet
+	local amount = Economy.CleanBet(bet, Config.Blackjack.MinBet, maxBet)
 	if not amount then
-		return fail("Bet must be between " .. Config.Blackjack.MinBet .. " and " .. Util.FormatChips(Config.Blackjack.MaxBet))
+		return fail("Bet must be between " .. Config.Blackjack.MinBet .. " and " .. Util.FormatChips(maxBet))
 	end
 	if not Economy.TryDebit(player, amount) then
 		return fail("Not enough chips")
@@ -222,7 +228,7 @@ function actions.View(player: Player, t: Table)
 end
 
 function Blackjack.Init()
-	Remotes.Functions.Blackjack.OnServerInvoke = function(player: Player, action: any, bet: any)
+	Remotes.Functions.Blackjack.OnServerInvoke = function(player: Player, action: any, bet: any, tableModel: any)
 		if not Economy.IsReady(player) then
 			return fail("Still loading...")
 		end
@@ -230,7 +236,7 @@ function Blackjack.Init()
 		if not handler then
 			return fail("Unknown action")
 		end
-		return handler(player, getTable(player), bet)
+		return handler(player, getTable(player), bet, tableModel)
 	end
 
 	Players.PlayerRemoving:Connect(function(player)

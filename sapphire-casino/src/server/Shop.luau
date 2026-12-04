@@ -182,6 +182,9 @@ function actions.Buy(player: Player, id: any)
 		return fail("You need " .. Util.FormatChips(item.Price - Economy.Get(player)) .. " more chips")
 	end
 	Economy.Grant(player, item.Id)
+	if item.Category == "Pass" then
+		return state(player, "Welcome to the club! " .. item.Name .. " unlocked.")
+	end
 	Economy.SetEquipped(player, item.Category, item.Id) -- wear it straight away
 	task.spawn(Shop.Apply, player)
 	return state(player, "Bought " .. item.Name .. "!")
@@ -191,6 +194,9 @@ function actions.Equip(player: Player, id: any)
 	local item = type(id) == "string" and Config.ShopById[id]
 	if not item or not Economy.Owns(player, item.Id) then
 		return fail("You don't own that")
+	end
+	if item.Category == "Pass" then
+		return fail("Passes are always active")
 	end
 	Economy.SetEquipped(player, item.Category, item.Id)
 	task.spawn(Shop.Apply, player)
