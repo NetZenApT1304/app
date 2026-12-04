@@ -168,7 +168,7 @@ Config.Shop = {
 			Id = "vip_lounge",
 			Category = "Pass",
 			Name = "VIP Lounge Pass",
-			Price = 10000,
+			Price = 8000,
 			Description = "Lifetime entry to the VIP Lounge: Diamond slots (max bet 10K), a high-limit blackjack table (max bet 50K) and 50 free chips a day at the VIP bar.",
 		},
 	},
