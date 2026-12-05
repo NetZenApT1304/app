@@ -1,7 +1,7 @@
 -- Creates every RemoteEvent / RemoteFunction the client talks to.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local FUNCTIONS = { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Poker", "PvP" }
+local FUNCTIONS = { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Poker", "PvP", "Plinko", "HiLo", "Mines" }
 local EVENTS = { "Notify", "RaceState", "RaceProgress", "PvPEvent" }
 
 local folder = Instance.new("Folder")

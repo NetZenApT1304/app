@@ -11,6 +11,9 @@ The games:
 - **Blackjack**: 6-deck shoe, 3:2 blackjack, double down.
 - **Roulette**: single zero, with a clickable betting layout.
 - **Texas Hold'em** (new): you against three house players (Lucky Lou, Diamond Dana and Old Sal), each with their own style. It's fixed-limit with antes, and you watch every bot's move play out at the table.
+- **Plinko** (new): drop balls through 12 rows of pegs into 13 slots. Pick Low, Medium or High risk; High pays up to 170x on the edges. Several balls can be in the air at once.
+- **Higher or Lower** (new): guess whether the next card is higher or lower (ties count as right). Each right guess grows your pot by the odds shown on the button. Cash out any time, or skip a card you don't like.
+- **Mines** (new): a 5x5 minesweeper-style grid. Pick 1–24 mines and flip tiles: each 💎 raises your multiplier, a 💣 loses the bet. Cash out whenever you like.
 - **Electric Derby**: one shared horse race for the whole server, on a loop. The menu tile counts down to the next race.
 - **👥 Player vs player**: picking Blackjack or Hold'em asks **vs the House** or **vs Players**.
   - **Hold'em vs Players**: real-player tables for 2–4 people, with a turn timer.
@@ -154,6 +157,9 @@ With the default settings:
 | Slots | ~94% |
 | Blackjack | ~99% with good play (3:2, dealer stands on soft 17) |
 | Roulette | 97.3% (single zero) |
+| Plinko | ~96% (every risk level) |
+| Higher or Lower | 97% per guess |
+| Mines | 97% (any number of mines) |
 | Electric Derby | 92% (8% house cut on the odds) |
 | Texas Hold'em | No fixed edge: it depends on how well you play against the bots |
 
@@ -167,7 +173,8 @@ src/
             Economy      chip balances, DataStore saving, daily bonus/refill
             Leaderboards global Most Chips / Biggest Win boards
             Shop         Boutique purchases and equipping
-            Slots, Blackjack, Roulette, Poker, HorseRacing   game logic
+            Slots, Blackjack, Roulette, Poker, HorseRacing,
+            Plinko, HiLo, Mines   game logic
             PvP          player-vs-player rooms, Quick Match, invites
             PvPPoker, PvPDuel   rules for real-player Hold'em and Blackjack Duel
             Remotes      RemoteEvents/Functions the client uses
@@ -177,6 +184,7 @@ src/
             Cards, Cosmetics   card visuals; equipped title / card back / felt
             Sounds       sound effects, music and mute
             SlotsUI, BlackjackUI, RouletteUI, PokerUI, RacingUI,
+            PlinkoUI, HiLoUI, MinesUI,
             CashierUI, LeaderboardUI, ShopUI, VIPUI
             ModeUI       vs the House / vs Players picker
             PvPLobbyUI, InviteList, InvitePopup   stake, Quick Match, invites

@@ -315,6 +315,43 @@ Config.Poker = {
 	},
 }
 
+-- Plinko: the ball bounces left or right at each of 12 rows (50/50), so it
+-- lands in one of 13 slots. Every risk level returns about 96%.
+Config.Plinko = {
+	MinBet = 1,
+	MaxBet = 1000,
+	Rows = 12,
+	DropCooldown = 0.25, -- seconds between balls
+	Multipliers = {
+		Low = { 9, 3, 1.6, 1.3, 1.1, 0.9, 0.6, 0.9, 1.1, 1.3, 1.6, 3, 9 },
+		Medium = { 33, 11, 4, 2, 1.1, 0.5, 0.35, 0.5, 1.1, 2, 4, 11, 33 },
+		High = { 170, 24, 8, 2, 0.6, 0.2, 0.2, 0.2, 0.6, 2, 8, 24, 170 },
+	},
+}
+
+-- Higher or Lower: guess whether the next card is higher-or-same or
+-- lower-or-same (ace low, king high). Each right guess multiplies your pot by
+-- Edge / chance, so every guess returns 97%. Cash out whenever you like.
+Config.HiLo = {
+	MinBet = 1,
+	MaxBet = 1000,
+	Edge = 0.97,
+	MaxMultiplier = 1000, -- the pot cashes out automatically at this many times the bet
+}
+
+-- Mines: a 5x5 grid hides some mines. Every safe tile you flip raises your
+-- multiplier; hit a mine and the bet is lost. Returns 97% at every step.
+Config.Mines = {
+	MinBet = 1,
+	MaxBet = 1000,
+	Tiles = 25,
+	MinMines = 1,
+	MaxMines = 24,
+	DefaultMines = 3,
+	Edge = 0.97,
+	MaxMultiplier = 5000,
+}
+
 -- Player vs player: real-player Hold'em tables and Blackjack Duels.
 -- Chips just move between players: there's no house cut.
 Config.PvP = {
@@ -532,7 +569,7 @@ return Util
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX22"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX21"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Blackjack</string><ProtectedString name="Source"><![CDATA[-- Blackjack: one private hand per player against the house dealer.
+<Item class="ServerScriptService" referent="RBX25"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX24"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Blackjack</string><ProtectedString name="Source"><![CDATA[-- Blackjack: one private hand per player against the house dealer.
 -- 6-deck shoe, dealer stands on all 17s, blackjack pays 3:2, double on any first two cards.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -1102,7 +1139,196 @@ end
 
 return Economy
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">HorseRacing</string><ProtectedString name="Source"><![CDATA[-- Electric horse racing. One shared race for the whole server, on a loop:
+<Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">HiLo</string><ProtectedString name="Source"><![CDATA[-- Higher or Lower. Start with a bet and a face-up card, then keep guessing
+-- whether the next card is higher-or-same or lower-or-same. Every right guess
+-- multiplies the pot by Edge / chance; a wrong guess loses it. Cash out any
+-- time after your first right guess. Cards come from an endless shoe, so
+-- every rank is equally likely each draw.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local HC = Config.HiLo
+local RANKS = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }
+local SUITS = { "♠", "♥", "♦", "♣" }
+local HISTORY = 8
+
+local HiLo = {}
+
+local rng = Random.new()
+local games: { [Player]: any } = {}
+
+local function draw()
+	local v = rng:NextInteger(1, 13)
+	return { Rank = RANKS[v], Suit = SUITS[rng:NextInteger(1, 4)], V = v }
+end
+
+-- Chance that the next card is higher-or-same / lower-or-same than value v.
+local function chance(direction: string, v: number): number
+	return if direction == "Higher" then (14 - v) / 13 else v / 13
+end
+
+local function getGame(player: Player)
+	local g = games[player]
+	if not g then
+		g = { Phase = "Idle", Bet = 0, Pot = 0, Card = draw(), History = {}, Steps = 0, Result = nil, Payout = 0 }
+		games[player] = g
+	end
+	return g
+end
+
+local function view(player: Player, g)
+	local odds = {}
+	for _, dir in { "Higher", "Lower" } do
+		local p = chance(dir, g.Card.V)
+		odds[dir] = { Chance = p, Multiplier = if p < 1 then HC.Edge / p else nil }
+	end
+	local history = {}
+	for _, c in g.History do
+		table.insert(history, { Rank = c.Rank, Suit = c.Suit })
+	end
+	return {
+		ok = true,
+		phase = g.Phase,
+		bet = g.Bet,
+		pot = math.floor(g.Pot),
+		multiplier = if g.Bet > 0 then g.Pot / g.Bet else 1,
+		steps = g.Steps,
+		card = { Rank = g.Card.Rank, Suit = g.Card.Suit },
+		history = history,
+		odds = odds,
+		result = g.Result,
+		payout = g.Payout,
+		balance = Economy.Get(player),
+	}
+end
+
+local function fail(message: string)
+	return { ok = false, message = message }
+end
+
+local function pushHistory(g)
+	table.insert(g.History, g.Card)
+	while #g.History > HISTORY do
+		table.remove(g.History, 1)
+	end
+end
+
+local function cashOut(player: Player, g, text: string)
+	local payout = math.floor(g.Pot)
+	g.Phase = "Idle"
+	g.Payout = payout
+	g.Result = text .. " +" .. Util.FormatChips(payout)
+	if payout > 0 then
+		Economy.Credit(player, payout)
+		if payout > g.Bet then
+			Economy.RecordWin(player, payout, g.Bet)
+		end
+	end
+end
+
+local actions = {}
+
+function actions.View(player: Player, g)
+	return view(player, g)
+end
+
+function actions.Start(player: Player, g, bet: any)
+	if g.Phase ~= "Idle" then
+		return fail("Finish this round first")
+	end
+	local amount = Economy.CleanBet(bet, HC.MinBet, HC.MaxBet)
+	if not amount then
+		return fail("Bet must be between " .. HC.MinBet .. " and " .. Util.FormatChips(HC.MaxBet))
+	end
+	if not Economy.TryDebit(player, amount) then
+		return fail("Not enough chips")
+	end
+	g.Phase = "Playing"
+	g.Bet = amount
+	g.Pot = amount
+	g.Steps = 0
+	g.Result = nil
+	g.Payout = 0
+	g.History = {}
+	g.Card = draw()
+	return view(player, g)
+end
+
+function actions.Guess(player: Player, g, direction: any)
+	if g.Phase ~= "Playing" then
+		return fail("Press START first")
+	end
+	if direction ~= "Higher" and direction ~= "Lower" then
+		return fail("Higher or lower?")
+	end
+	local p = chance(direction, g.Card.V)
+	if p >= 1 then
+		return fail("That's a sure thing, so it pays nothing. Pick the other one or skip.")
+	end
+	local nextCard = draw()
+	local correct = if direction == "Higher" then nextCard.V >= g.Card.V else nextCard.V <= g.Card.V
+	pushHistory(g)
+	g.Card = nextCard
+	if correct then
+		g.Steps += 1
+		g.Pot *= HC.Edge / p
+		if g.Pot >= g.Bet * HC.MaxMultiplier then
+			g.Pot = g.Bet * HC.MaxMultiplier
+			cashOut(player, g, "Max win! Cashed out")
+		end
+	else
+		g.Phase = "Idle"
+		g.Payout = 0
+		g.Pot = 0
+		g.Result = "Wrong! It was " .. nextCard.Rank .. nextCard.Suit .. "."
+	end
+	return view(player, g)
+end
+
+function actions.Skip(player: Player, g)
+	if g.Phase ~= "Playing" then
+		return fail("Press START first")
+	end
+	pushHistory(g)
+	g.Card = draw()
+	return view(player, g)
+end
+
+function actions.CashOut(player: Player, g)
+	if g.Phase ~= "Playing" then
+		return fail("Nothing to cash out")
+	end
+	if g.Steps < 1 then
+		return fail("Make at least one right guess first")
+	end
+	cashOut(player, g, "Cashed out!")
+	return view(player, g)
+end
+
+function HiLo.Init()
+	Remotes.Functions.HiLo.OnServerInvoke = function(player: Player, action: any, arg: any)
+		if not Economy.IsReady(player) then
+			return fail("Still loading...")
+		end
+		local handler = type(action) == "string" and actions[action]
+		if not handler then
+			return fail("Unknown action")
+		end
+		return handler(player, getGame(player), arg)
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		games[p] = nil -- a round in progress is lost
+	end)
+end
+
+return HiLo
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">HorseRacing</string><ProtectedString name="Source"><![CDATA[-- Electric horse racing. One shared race for the whole server, on a loop:
 -- Betting -> Racing (progress is streamed to every client's race screen) -> Results (payouts).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -1338,7 +1564,7 @@ end
 
 return HorseRacing
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Leaderboards</string><ProtectedString name="Source"><![CDATA[-- Global leaderboards: Most Chips and Biggest Win, kept in OrderedDataStores
+<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Leaderboards</string><ProtectedString name="Source"><![CDATA[-- Global leaderboards: Most Chips and Biggest Win, kept in OrderedDataStores
 -- so they cover every server. Shown in the client's leaderboard window.
 --
 -- Players currently in this server are merged in live, so your score shows up
@@ -1492,7 +1718,7 @@ end
 
 return Leaderboards
 ]]></ProtectedString></Properties></Item>
-<Item class="Script" referent="RBX12"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Nights server entry point. The whole game is played in on-screen
+<Item class="Script" referent="RBX13"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Nights server entry point. The whole game is played in on-screen
 -- menus, so there is no map and players never get an avatar in the world.
 local Players = game:GetService("Players")
 
@@ -1505,6 +1731,9 @@ local Blackjack = require(script.Parent.Blackjack)
 local Roulette = require(script.Parent.Roulette)
 local Poker = require(script.Parent.Poker)
 local PvP = require(script.Parent.PvP)
+local Plinko = require(script.Parent.Plinko)
+local HiLo = require(script.Parent.HiLo)
+local Mines = require(script.Parent.Mines)
 local HorseRacing = require(script.Parent.HorseRacing)
 local Leaderboards = require(script.Parent.Leaderboards)
 local Shop = require(script.Parent.Shop)
@@ -1515,6 +1744,9 @@ Blackjack.Init()
 Roulette.Init()
 Poker.Init()
 PvP.Init()
+Plinko.Init()
+HiLo.Init()
+Mines.Init()
 HorseRacing.Init()
 Leaderboards.Init()
 Shop.Init()
@@ -1531,7 +1763,260 @@ end
 
 print("[Sapphire Nights] Doors are open.")
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Poker</string><ProtectedString name="Source"><![CDATA[-- Texas Hold'em: the player against three house players, fixed-limit.
+<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Mines</string><ProtectedString name="Source"><![CDATA[-- Mines: a 5x5 grid with a chosen number of hidden mines (placed by the
+-- server when the round starts). Flip tiles one at a time: every safe tile
+-- raises the multiplier, a mine loses the bet. Cash out any time after your
+-- first safe tile. The multiplier is fair odds times Config.Mines.Edge.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local MC = Config.Mines
+local TILES = MC.Tiles
+
+local Mines = {}
+
+local rng = Random.new()
+local games: { [Player]: any } = {}
+
+-- Payout multiplier after `safe` safe flips with `mines` mines.
+local function multiplier(mines: number, safe: number): number
+	if safe <= 0 then
+		return 1
+	end
+	local m = MC.Edge
+	for i = 0, safe - 1 do
+		m *= (TILES - i) / (TILES - mines - i)
+	end
+	return math.min(m, MC.MaxMultiplier)
+end
+
+local function getGame(player: Player)
+	local g = games[player]
+	if not g then
+		g = { Phase = "Idle", Bet = 0, Mines = MC.DefaultMines, Board = {}, Revealed = {}, Safe = 0, Result = nil, Payout = 0, Lost = 0 }
+		games[player] = g
+	end
+	return g
+end
+
+local function view(player: Player, g)
+	local tiles = {}
+	local over = g.Phase ~= "Playing" and #g.Board > 0
+	for i = 1, TILES do
+		if g.Revealed[i] then
+			tiles[i] = if g.Board[i] then "mine" else "gem"
+		elseif over then
+			tiles[i] = if g.Board[i] then "hiddenMine" else "hiddenGem"
+		else
+			tiles[i] = "hidden"
+		end
+	end
+	local current = multiplier(g.Mines, g.Safe)
+	local nextMult = if g.Safe < TILES - g.Mines then multiplier(g.Mines, g.Safe + 1) else nil
+	return {
+		ok = true,
+		phase = g.Phase,
+		bet = g.Bet,
+		mines = g.Mines,
+		safe = g.Safe,
+		tiles = tiles,
+		multiplier = current,
+		nextMultiplier = nextMult,
+		cashOut = if g.Safe > 0 then math.floor(g.Bet * current) else 0,
+		lost = g.Lost,
+		result = g.Result,
+		payout = g.Payout,
+		balance = Economy.Get(player),
+	}
+end
+
+local function fail(message: string)
+	return { ok = false, message = message }
+end
+
+local function cashOut(player: Player, g, text: string)
+	local payout = math.floor(g.Bet * multiplier(g.Mines, g.Safe))
+	g.Phase = "Idle"
+	g.Payout = payout
+	g.Result = text .. " +" .. Util.FormatChips(payout)
+	Economy.Credit(player, payout)
+	if payout > g.Bet then
+		Economy.RecordWin(player, payout, g.Bet)
+	end
+end
+
+local actions = {}
+
+function actions.View(player: Player, g)
+	return view(player, g)
+end
+
+function actions.Start(player: Player, g, bet: any, mines: any)
+	if g.Phase ~= "Idle" then
+		return fail("Finish this round first")
+	end
+	if type(mines) ~= "number" or mines ~= math.floor(mines) or mines < MC.MinMines or mines > MC.MaxMines then
+		return fail("Pick between " .. MC.MinMines .. " and " .. MC.MaxMines .. " mines")
+	end
+	local amount = Economy.CleanBet(bet, MC.MinBet, MC.MaxBet)
+	if not amount then
+		return fail("Bet must be between " .. MC.MinBet .. " and " .. Util.FormatChips(MC.MaxBet))
+	end
+	if not Economy.TryDebit(player, amount) then
+		return fail("Not enough chips")
+	end
+	-- Place the mines: shuffle tile numbers and take the first `mines`
+	local order = {}
+	for i = 1, TILES do
+		order[i] = i
+	end
+	for i = TILES, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		order[i], order[j] = order[j], order[i]
+	end
+	g.Board = table.create(TILES, false)
+	for i = 1, mines do
+		g.Board[order[i]] = true
+	end
+	g.Phase = "Playing"
+	g.Bet = amount
+	g.Mines = mines
+	g.Revealed = {}
+	g.Safe = 0
+	g.Result = nil
+	g.Payout = 0
+	g.Lost = 0
+	return view(player, g)
+end
+
+function actions.Reveal(player: Player, g, index: any)
+	if g.Phase ~= "Playing" then
+		return fail("Press START first")
+	end
+	if type(index) ~= "number" or index ~= math.floor(index) or index < 1 or index > TILES or g.Revealed[index] then
+		return fail("Pick a hidden tile")
+	end
+	g.Revealed[index] = true
+	if g.Board[index] then
+		g.Phase = "Idle"
+		g.Payout = 0
+		g.Lost = index
+		g.Result = "💥 Boom! You hit a mine."
+	else
+		g.Safe += 1
+		if g.Safe >= TILES - g.Mines or multiplier(g.Mines, g.Safe) >= MC.MaxMultiplier then
+			cashOut(player, g, "Board cleared!")
+		end
+	end
+	return view(player, g)
+end
+
+function actions.CashOut(player: Player, g)
+	if g.Phase ~= "Playing" then
+		return fail("Nothing to cash out")
+	end
+	if g.Safe < 1 then
+		return fail("Flip at least one tile first")
+	end
+	cashOut(player, g, "Cashed out!")
+	return view(player, g)
+end
+
+function Mines.Init()
+	Remotes.Functions.Mines.OnServerInvoke = function(player: Player, action: any, a: any, b: any)
+		if not Economy.IsReady(player) then
+			return fail("Still loading...")
+		end
+		local handler = type(action) == "string" and actions[action]
+		if not handler then
+			return fail("Unknown action")
+		end
+		return handler(player, getGame(player), a, b)
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		games[p] = nil -- a round in progress is lost
+	end)
+end
+
+return Mines
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Plinko</string><ProtectedString name="Source"><![CDATA[-- Plinko. The server rolls the ball's path (left/right at each row) and pays
+-- the multiplier of the slot it lands in. The client just animates the path.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Economy = require(script.Parent.Economy)
+local Remotes = require(script.Parent.Remotes)
+
+local PC = Config.Plinko
+
+local Plinko = {}
+
+local rng = Random.new()
+local lastDrop: { [Player]: number } = {}
+
+function Plinko.Init()
+	Remotes.Functions.Plinko.OnServerInvoke = function(player: Player, bet: any, risk: any)
+		if not Economy.IsReady(player) then
+			return { ok = false, message = "Still loading..." }
+		end
+		local now = os.clock()
+		if lastDrop[player] and now - lastDrop[player] < PC.DropCooldown then
+			return { ok = false, message = "Slow down!" }
+		end
+		local multipliers = type(risk) == "string" and PC.Multipliers[risk]
+		if not multipliers then
+			return { ok = false, message = "Pick a risk level" }
+		end
+		local amount = Economy.CleanBet(bet, PC.MinBet, PC.MaxBet)
+		if not amount then
+			return { ok = false, message = "Bet must be between " .. PC.MinBet .. " and " .. Util.FormatChips(PC.MaxBet) }
+		end
+		if not Economy.TryDebit(player, amount) then
+			return { ok = false, message = "Not enough chips" }
+		end
+		lastDrop[player] = now
+
+		local path, slot = {}, 0
+		for i = 1, PC.Rows do
+			local right = rng:NextInteger(0, 1)
+			path[i] = right
+			slot += right
+		end
+		local multiplier = multipliers[slot + 1]
+		local payout = math.floor(amount * multiplier)
+		if payout > 0 then
+			Economy.Credit(player, payout)
+			if payout > amount then
+				Economy.RecordWin(player, payout, amount)
+			end
+		end
+		return {
+			ok = true,
+			path = path,
+			slot = slot,
+			multiplier = multiplier,
+			bet = amount,
+			payout = payout,
+			balance = Economy.Get(player),
+		}
+	end
+
+	Players.PlayerRemoving:Connect(function(p)
+		lastDrop[p] = nil
+	end)
+end
+
+return Plinko
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Poker</string><ProtectedString name="Source"><![CDATA[-- Texas Hold'em: the player against three house players, fixed-limit.
 --
 -- Everyone antes the stake. There are four betting streets (pre-flop, flop,
 -- turn, river). A bet or raise is 1x the stake on the first two streets and
@@ -2259,7 +2744,7 @@ Poker.Combine = combine
 
 return Poker
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">PvP</string><ProtectedString name="Source"><![CDATA[-- Player vs player rooms: Quick Match, friend invites, and the loop that
+<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">PvP</string><ProtectedString name="Source"><![CDATA[-- Player vs player rooms: Quick Match, friend invites, and the loop that
 -- drives every table. The rules of each game live in an engine module
 -- (PvPPoker, PvPDuel); this module seats players, moves them between rooms
 -- and sends each player their own view of their table.
@@ -2572,7 +3057,7 @@ end
 
 return PvP
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">PvPDuel</string><ProtectedString name="Source"><![CDATA[-- Blackjack Duel: two players, no dealer. Both put the stake in the pot and
+<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">PvPDuel</string><ProtectedString name="Source"><![CDATA[-- Blackjack Duel: two players, no dealer. Both put the stake in the pot and
 -- get two cards, then hit or stand at the same time (you see your rival's
 -- first card only). Closest to 21 without busting takes the whole pot. A
 -- natural blackjack beats any other 21; both bust or a tie is a push.
@@ -2895,7 +3380,7 @@ end
 
 return Engine
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">PvPPoker</string><ProtectedString name="Source"><![CDATA[-- Hold'em between real players (2 to Config.PvP.Poker.MaxPlayers), fixed-limit
+<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">PvPPoker</string><ProtectedString name="Source"><![CDATA[-- Hold'em between real players (2 to Config.PvP.Poker.MaxPlayers), fixed-limit
 -- with antes, the same structure as the house game: bets are 1x the stake
 -- on the first two streets and 2x on the turn and river, max 3 raises a street.
 -- Each player has Config.PvP.Poker.TurnTime seconds to act, then they
@@ -3345,10 +3830,10 @@ end
 
 return Engine
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Remotes</string><ProtectedString name="Source"><![CDATA[-- Creates every RemoteEvent / RemoteFunction the client talks to.
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Remotes</string><ProtectedString name="Source"><![CDATA[-- Creates every RemoteEvent / RemoteFunction the client talks to.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local FUNCTIONS = { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Poker", "PvP" }
+local FUNCTIONS = { "SlotsSpin", "Blackjack", "RouletteSpin", "RaceBet", "ClaimBonus", "GetState", "Shop", "Poker", "PvP", "Plinko", "HiLo", "Mines" }
 local EVENTS = { "Notify", "RaceState", "RaceProgress", "PvPEvent" }
 
 local folder = Instance.new("Folder")
@@ -3382,7 +3867,7 @@ end
 
 return Remotes
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">Roulette</string><ProtectedString name="Source"><![CDATA[-- Single-zero roulette. The client sends a list of bets; the server checks
+<Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">Roulette</string><ProtectedString name="Source"><![CDATA[-- Single-zero roulette. The client sends a list of bets; the server checks
 -- them, takes the chips, spins, and pays out.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -3524,7 +4009,7 @@ end
 
 return Roulette
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Shop</string><ProtectedString name="Source"><![CDATA[-- The Sapphire Boutique: buy cosmetics with chips and equip them. Everything
+<Item class="ModuleScript" referent="RBX22"><Properties><string name="Name">Shop</string><ProtectedString name="Source"><![CDATA[-- The Sapphire Boutique: buy cosmetics with chips and equip them. Everything
 -- is on-screen: a title next to your name, the back of your cards, and the
 -- felt on your tables. Purchases are saved with the rest of the player's data
 -- in Economy; what's equipped is mirrored into player attributes
@@ -3683,7 +4168,7 @@ end
 
 return Shop
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Slot machines. The server picks every reel; the client only animates.
+<Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Slot machines. The server picks every reel; the client only animates.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -3776,7 +4261,7 @@ return Slots
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX47"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX46"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX45"><Properties><string name="Name">Client</string></Properties><Item class="ModuleScript" referent="RBX23"><Properties><string name="Name">BlackjackUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack window: dealer and player hands, Deal / Hit / Stand / Double.
+<Item class="StarterPlayer" referent="RBX53"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX52"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX51"><Properties><string name="Name">Client</string></Properties><Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">BlackjackUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack window: dealer and player hands, Deal / Hit / Stand / Double.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -3974,7 +4459,7 @@ end
 
 return BlackjackUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">Cards</string><ProtectedString name="Source"><![CDATA[-- Playing card visuals shared by blackjack and poker.
+<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">Cards</string><ProtectedString name="Source"><![CDATA[-- Playing card visuals shared by blackjack and poker.
 -- A card is { Rank = "A", Suit = "♠" }; Rank "?" draws the equipped card back.
 local Kit = require(script.Parent.UIKit)
 local Cosmetics = require(script.Parent.Cosmetics)
@@ -4026,7 +4511,7 @@ end
 
 return Cards
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">CashierUI</string><ProtectedString name="Source"><![CDATA[-- Cashier window: free daily chips and a small refill for players who go broke.
+<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">CashierUI</string><ProtectedString name="Source"><![CDATA[-- Cashier window: free daily chips and a small refill for players who go broke.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -4095,7 +4580,7 @@ end
 
 return CashierUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">Cosmetics</string><ProtectedString name="Source"><![CDATA[-- Reads the local player's equipped cosmetics (mirrored by the server into the
+<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">Cosmetics</string><ProtectedString name="Source"><![CDATA[-- Reads the local player's equipped cosmetics (mirrored by the server into the
 -- TitleId / CardBack / Felt attributes) and turns them into colours.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -4147,7 +4632,7 @@ end
 
 return Cosmetics
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">DuelUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack Duel window: your rival's hand on top, yours at the bottom.
+<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">DuelUI</string><ProtectedString name="Source"><![CDATA[-- Blackjack Duel window: your rival's hand on top, yours at the bottom.
 -- Both of you hit or stand at the same time; closest to 21 takes the pot.
 -- Closing the window leaves the duel (forfeiting a round in progress).
 local Players = game:GetService("Players")
@@ -4429,7 +4914,7 @@ end
 
 return DuelUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- Chip counter (top left) and toast messages (top centre).
+<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">HUD</string><ProtectedString name="Source"><![CDATA[-- Chip counter (top left) and toast messages (top centre).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -4590,7 +5075,230 @@ end
 
 return HUD
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">InviteList</string><ProtectedString name="Source"><![CDATA[-- A scrolling list of the other players in this server, each with an INVITE
+<Item class="ModuleScript" referent="RBX32"><Properties><string name="Name">HiLoUI</string><ProtectedString name="Source"><![CDATA[-- Higher or Lower window: one big card, HIGHER / LOWER buttons showing what
+-- each pays, a running pot you can cash out, and the cards you've passed.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+local Cards = require(script.Parent.Cards)
+local Cosmetics = require(script.Parent.Cosmetics)
+
+local C = Kit.Colors
+local HC = Config.HiLo
+
+local HiLoUI = {}
+
+function HiLoUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "⬆ HIGHER OR LOWER ⬇", 620, 560, C.Gold)
+	local body = panel.Body
+	local busy = false
+	local state = nil
+
+	local feltStroke = Kit.stroke(Color3.fromRGB(90, 50, 25), 5)
+	local felt = Kit.make("Frame", {
+		BackgroundColor3 = C.Felt,
+		Size = UDim2.new(1, 0, 0, 250),
+		Parent = body,
+	}, { Kit.corner(14), feltStroke })
+	local function paintFelt()
+		local look = Cosmetics.Felt()
+		felt.BackgroundColor3 = look.Color
+		feltStroke.Color = look.Rail
+	end
+	paintFelt()
+
+	local cardHolder = Kit.make("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 14),
+		Size = UDim2.fromOffset(120, 168),
+		Parent = felt,
+	})
+	local historyRow = Kit.make("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(10, 194),
+		Size = UDim2.new(1, -20, 0, 48),
+		Parent = felt,
+	}, {
+		Kit.make("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local potLabel = Kit.label("", {
+		Size = UDim2.fromOffset(190, 60),
+		Position = UDim2.fromOffset(14, 60),
+		TextColor3 = C.Gold,
+		Font = Kit.TitleFont,
+		MaxTextSize = 26,
+		TextWrapped = true,
+		Parent = felt,
+	})
+	local streakLabel = Kit.label("", {
+		Size = UDim2.fromOffset(190, 60),
+		Position = UDim2.new(1, -204, 0, 60),
+		TextColor3 = C.White,
+		MaxTextSize = 20,
+		TextWrapped = true,
+		Parent = felt,
+	})
+
+	local result = Kit.label("Set your bet and press START", {
+		Size = UDim2.new(1, 0, 0, 28),
+		Position = UDim2.fromOffset(0, 258),
+		MaxTextSize = 22,
+		Parent = body,
+	})
+
+	local act -- forward declaration
+
+	local higher = Kit.button("", Color3.fromRGB(30, 140, 70), function()
+		task.spawn(act, "Guess", "Higher")
+	end, { Size = UDim2.new(0.5, -6, 0, 60), Position = UDim2.fromOffset(0, 294), Font = Kit.TitleFont, Parent = body })
+	local lower = Kit.button("", C.Red, function()
+		task.spawn(act, "Guess", "Lower")
+	end, { Size = UDim2.new(0.5, -6, 0, 60), Position = UDim2.new(0.5, 6, 0, 294), Font = Kit.TitleFont, Parent = body })
+
+	local cashOut = Kit.button("CASH OUT", C.Gold, function()
+		task.spawn(act, "CashOut")
+	end, {
+		Size = UDim2.new(0.65, -6, 0, 50),
+		Position = UDim2.fromOffset(0, 364),
+		TextColor3 = C.Black,
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+	local skip = Kit.button("SKIP CARD", Color3.fromRGB(70, 75, 110), function()
+		task.spawn(act, "Skip")
+	end, { Size = UDim2.new(0.35, -6, 0, 50), Position = UDim2.new(0.65, 6, 0, 364), Parent = body })
+
+	local bet = Kit.betSelector(body, HC.MinBet, HC.MaxBet, 1, { Position = UDim2.fromOffset(0, 364) })
+	local start = Kit.button("START", C.Sapphire, function()
+		task.spawn(act, "Start", bet.Get())
+	end, {
+		Size = UDim2.new(1, -232, 0, 44),
+		Position = UDim2.fromOffset(232, 364),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+
+	Kit.label("Ace is low, King is high · Ties count as a right guess · Each guess returns " .. math.floor(HC.Edge * 100) .. "%", {
+		Size = UDim2.new(1, 0, 0, 16),
+		Position = UDim2.fromOffset(0, 428),
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 14,
+		Parent = body,
+	})
+
+	local function multiplierText(m: number?): string
+		return if m then string.format("%.2fx", m) else "—"
+	end
+
+	local function render(s, animate: boolean)
+		state = s
+		for _, child in cardHolder:GetChildren() do
+			child:Destroy()
+		end
+		local big = Cards.make(s.card, cardHolder, 1, Vector2.new(120, 168))
+		if animate then
+			Kit.pop(big)
+		end
+		for _, child in historyRow:GetChildren() do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+		for i, c in s.history do
+			Cards.make(c, historyRow, i, Vector2.new(34, 48))
+		end
+
+		local playing = s.phase == "Playing"
+		higher.Visible, lower.Visible, cashOut.Visible, skip.Visible = playing, playing, playing, playing
+		bet.Frame.Visible = not playing
+		start.Visible = not playing
+
+		local h, l = s.odds.Higher, s.odds.Lower
+		higher.Text = string.format("⬆ HIGHER OR SAME  %s", multiplierText(h.Multiplier))
+		lower.Text = string.format("⬇ LOWER OR SAME  %s", multiplierText(l.Multiplier))
+		Kit.setEnabled(higher, h.Multiplier ~= nil)
+		Kit.setEnabled(lower, l.Multiplier ~= nil)
+		Kit.setEnabled(cashOut, s.steps > 0)
+		cashOut.Text = if s.steps > 0 then "CASH OUT  💎 " .. Util.FormatChips(s.pot) else "MAKE A GUESS FIRST"
+
+		if playing then
+			potLabel.Text = "POT\n💎 " .. Util.FormatChips(s.pot)
+			streakLabel.Text = string.format("STREAK %d\n%.2fx", s.steps, s.multiplier)
+			result.TextColor3 = C.White
+			result.Text = "Higher or lower?"
+		else
+			potLabel.Text = ""
+			streakLabel.Text = ""
+			if s.result then
+				result.TextColor3 = if s.payout > 0 then C.Gold else Color3.fromRGB(255, 140, 140)
+				result.Text = s.result
+			else
+				result.TextColor3 = C.White
+				result.Text = "Set your bet and press START"
+			end
+		end
+	end
+
+	act = function(action: string, arg: any)
+		if busy then
+			return
+		end
+		busy = true
+		local before = state
+		local s = ctx.Remotes.HiLo:InvokeServer(action, arg)
+		busy = false
+		if not s or not s.ok then
+			result.TextColor3 = Color3.fromRGB(255, 140, 140)
+			result.Text = if s then s.message else "Something went wrong"
+			return
+		end
+		local newCard = action ~= "View" and action ~= "CashOut"
+		if newCard then
+			Sounds.Play("Card")
+		end
+		render(s, newCard)
+		if action == "Guess" then
+			if s.phase == "Playing" or (s.payout > 0) then
+				Sounds.Play("Chip", 1 + math.min(s.steps, 10) * 0.05)
+			else
+				Sounds.Play("Lose")
+			end
+		elseif action == "CashOut" and s.payout > 0 then
+			Sounds.Play(if before and s.payout >= s.bet * 10 then "BigWin" else "Win")
+		end
+	end
+
+	Cosmetics.OnChanged(function()
+		paintFelt()
+		if state and not busy then
+			render(state, false)
+		end
+	end)
+
+	return {
+		Panel = panel,
+		Open = function()
+			paintFelt()
+			task.spawn(act, "View")
+		end,
+		Busy = function()
+			return busy
+		end,
+	}
+end
+
+return HiLoUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">InviteList</string><ProtectedString name="Source"><![CDATA[-- A scrolling list of the other players in this server, each with an INVITE
 -- button. Used by the vs-players lobby and inside PvP tables.
 local Kit = require(script.Parent.UIKit)
 local Sounds = require(script.Parent.Sounds)
@@ -4708,7 +5416,7 @@ end
 
 return InviteList
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX30"><Properties><string name="Name">InvitePopup</string><ProtectedString name="Source"><![CDATA[-- Invite cards that slide in on the right when someone invites you to a
+<Item class="ModuleScript" referent="RBX34"><Properties><string name="Name">InvitePopup</string><ProtectedString name="Source"><![CDATA[-- Invite cards that slide in on the right when someone invites you to a
 -- PvP table, with ACCEPT / DECLINE and a countdown bar.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -4819,7 +5527,7 @@ end
 
 return InvitePopup
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX31"><Properties><string name="Name">LeaderboardUI</string><ProtectedString name="Source"><![CDATA[-- Leaderboard window: global top players for Most Chips and Biggest Win.
+<Item class="ModuleScript" referent="RBX35"><Properties><string name="Name">LeaderboardUI</string><ProtectedString name="Source"><![CDATA[-- Leaderboard window: global top players for Most Chips and Biggest Win.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -4944,7 +5652,7 @@ end
 
 return LeaderboardUI
 ]]></ProtectedString></Properties></Item>
-<Item class="LocalScript" referent="RBX32"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Nights client entry point. The game is played entirely on screen:
+<Item class="LocalScript" referent="RBX36"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[-- Sapphire Nights client entry point. The game is played entirely on screen:
 -- a loading screen (ReplicatedFirst), then the main menu, from which each
 -- game opens in its own window. Closing a window returns to the menu.
 local Players = game:GetService("Players")
@@ -4956,7 +5664,7 @@ local player = Players.LocalPlayer
 local remoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 
 local Remotes = {}
-for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "PvP", "Notify", "RaceState", "RaceProgress", "PvPEvent" } do
+for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "PvP", "Plinko", "HiLo", "Mines", "Notify", "RaceState", "RaceProgress", "PvPEvent" } do
 	Remotes[name] = remoteFolder:WaitForChild(name)
 end
 
@@ -5054,6 +5762,9 @@ games.Slots = require(script.Parent.SlotsUI).new(ctx)
 games.Blackjack = require(script.Parent.BlackjackUI).new(ctx)
 games.Roulette = require(script.Parent.RouletteUI).new(ctx)
 games.Poker = require(script.Parent.PokerUI).new(ctx)
+games.Plinko = require(script.Parent.PlinkoUI).new(ctx)
+games.HiLo = require(script.Parent.HiLoUI).new(ctx)
+games.Mines = require(script.Parent.MinesUI).new(ctx)
 games.Racing = require(script.Parent.RacingUI).new(ctx)
 games.Cashier = require(script.Parent.CashierUI).new(ctx)
 games.Leaderboard = require(script.Parent.LeaderboardUI).new(ctx)
@@ -5125,7 +5836,7 @@ task.spawn(function()
 	hud:Toast("Welcome to Sapphire Nights! Grab your free chips at 🎁 FREE CHIPS.", "info")
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX33"><Properties><string name="Name">MainMenu</string><ProtectedString name="Source"><![CDATA[-- The main menu: the game's home screen. Game tiles open each game's
+<Item class="ModuleScript" referent="RBX37"><Properties><string name="Name">MainMenu</string><ProtectedString name="Source"><![CDATA[-- The main menu: the game's home screen. Game tiles open each game's
 -- window; the bar along the bottom has free chips, the boutique,
 -- leaderboards and sound. It stays behind every window, so closing a game
 -- always brings you back here.
@@ -5144,7 +5855,7 @@ local Cosmetics = require(script.Parent.Cosmetics)
 local C = Kit.Colors
 local player = Players.LocalPlayer
 
-local DESIGN = Vector2.new(1100, 540) -- size the menu is laid out at, then scaled to fit
+local DESIGN = Vector2.new(1100, 590) -- size the menu is laid out at, then scaled to fit
 local SUITS = { "♠", "♥", "♦", "♣", "💎" }
 
 local MainMenu = {}
@@ -5230,22 +5941,22 @@ local function tile(parent: Instance, def, order: number, onClick: () -> ())
 	local scale = Kit.make("UIScale", { Parent = btn })
 
 	Kit.label(def.Icon, {
-		Size = UDim2.fromOffset(86, 86),
-		Position = UDim2.new(0, 14, 0.5, -43),
-		MaxTextSize = 70,
+		Size = UDim2.fromOffset(72, 72),
+		Position = UDim2.new(0, 14, 0.5, -36),
+		MaxTextSize = 58,
 		Parent = btn,
 	})
 	Kit.label(def.Name, {
-		Size = UDim2.new(1, -124, 0, 36),
-		Position = UDim2.fromOffset(110, 22),
+		Size = UDim2.new(1, if def.Badge then -196 else -110, 0, 32),
+		Position = UDim2.fromOffset(96, 14),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Kit.TitleFont,
 		MaxTextSize = 30,
 		Parent = btn,
 	})
 	local tagline = Kit.label(def.Tagline, {
-		Size = UDim2.new(1, -124, 0, 36),
-		Position = UDim2.fromOffset(110, 58),
+		Size = UDim2.new(1, -110, 0, 34),
+		Position = UDim2.fromOffset(96, 46),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
@@ -5368,13 +6079,13 @@ function MainMenu.new(ctx)
 	-- Game tiles
 	local grid = Kit.make("Frame", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 100),
-		Size = UDim2.new(1, 0, 0, 308),
+		Position = UDim2.fromOffset(0, 84),
+		Size = UDim2.new(1, 0, 0, 388),
 		Parent = content,
 	}, {
 		Kit.make("UIGridLayout", {
-			CellSize = UDim2.fromOffset(356, 146),
-			CellPadding = UDim2.fromOffset(16, 16),
+			CellSize = UDim2.fromOffset(356, 120),
+			CellPadding = UDim2.fromOffset(16, 14),
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
@@ -5420,6 +6131,36 @@ function MainMenu.new(ctx)
 			Bottom = Color3.fromRGB(35, 12, 70),
 			Badge = "👥 PVP",
 			BadgeColor = Color3.fromRGB(200, 30, 120),
+		},
+		{
+			Game = "Plinko",
+			Icon = "🔻",
+			Name = "PLINKO",
+			Tagline = "Drop the ball. The edges pay up to 170x!",
+			Top = Color3.fromRGB(230, 90, 40),
+			Bottom = Color3.fromRGB(90, 25, 10),
+			Badge = "✨ NEW",
+			BadgeColor = Color3.fromRGB(30, 150, 70),
+		},
+		{
+			Game = "HiLo",
+			Icon = "⬆️",
+			Name = "HIGHER OR LOWER",
+			Tagline = "Call the next card and build your streak.",
+			Top = Color3.fromRGB(40, 150, 200),
+			Bottom = Color3.fromRGB(10, 45, 80),
+			Badge = "✨ NEW",
+			BadgeColor = Color3.fromRGB(30, 150, 70),
+		},
+		{
+			Game = "Mines",
+			Icon = "💣",
+			Name = "MINES",
+			Tagline = "Find the gems, dodge the mines, cash out!",
+			Top = Color3.fromRGB(70, 80, 100),
+			Bottom = Color3.fromRGB(18, 20, 32),
+			Badge = "✨ NEW",
+			BadgeColor = Color3.fromRGB(30, 150, 70),
 		},
 		{
 			Game = "Racing",
@@ -5499,7 +6240,7 @@ function MainMenu.new(ctx)
 	-- Bottom bar
 	local bar = Kit.make("Frame", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 430),
+		Position = UDim2.fromOffset(0, 492),
 		Size = UDim2.new(1, 0, 0, 60),
 		Parent = content,
 	}, {
@@ -5537,7 +6278,7 @@ function MainMenu.new(ctx)
 
 	Kit.label("Chips are free and just for fun. They can't be bought, traded or cashed out.", {
 		Size = UDim2.new(1, 0, 0, 20),
-		Position = UDim2.fromOffset(0, 506),
+		Position = UDim2.fromOffset(0, 566),
 		TextColor3 = Color3.fromRGB(150, 165, 210),
 		MaxTextSize = 15,
 		Parent = content,
@@ -5602,7 +6343,250 @@ end
 
 return MainMenu
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX34"><Properties><string name="Name">ModeUI</string><ProtectedString name="Source"><![CDATA[-- "How do you want to play?" Shown when you pick Blackjack or Hold'em on the
+<Item class="ModuleScript" referent="RBX38"><Properties><string name="Name">MinesUI</string><ProtectedString name="Source"><![CDATA[-- Mines window: a 5x5 grid of tiles. Choose your bet and how many mines,
+-- then flip tiles: 💎 raises your multiplier, 💣 ends the round. Cash out
+-- whenever you like after your first gem.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+local MC = Config.Mines
+local SIDE = 5
+local TILE = 66
+local GAP = 8
+
+local MinesUI = {}
+
+function MinesUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "💣 MINES 💎", 640, 600, C.SapphireLight)
+	local body = panel.Body
+	local busy = false
+	local state = nil
+	local mines = MC.DefaultMines
+
+	local gridSize = SIDE * TILE + (SIDE - 1) * GAP
+	local grid = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		Size = UDim2.fromOffset(gridSize + 20, gridSize + 20),
+		Parent = body,
+	}, { Kit.corner(14), Kit.stroke(C.Sapphire, 2) })
+
+	local act -- forward declaration
+	local tiles = {}
+	for i = 1, SIDE * SIDE do
+		local col, row = (i - 1) % SIDE, (i - 1) // SIDE
+		local tile = Kit.make("TextButton", {
+			Text = "",
+			AutoButtonColor = false,
+			Position = UDim2.fromOffset(10 + col * (TILE + GAP), 10 + row * (TILE + GAP)),
+			Size = UDim2.fromOffset(TILE, TILE),
+			BackgroundColor3 = C.PanelLight,
+			Font = Kit.Font,
+			TextScaled = true,
+			Parent = grid,
+		}, { Kit.corner(10), Kit.padding(10) })
+		local stroke = Kit.stroke(C.Sapphire, 2)
+		stroke.Parent = tile
+		tile.Activated:Connect(function()
+			if state and state.phase == "Playing" and state.tiles[i] == "hidden" then
+				task.spawn(act, "Reveal", i)
+			end
+		end)
+		tile.MouseEnter:Connect(function()
+			if state and state.phase == "Playing" and state.tiles[i] == "hidden" then
+				tile.BackgroundColor3 = C.Sapphire
+			end
+		end)
+		tile.MouseLeave:Connect(function()
+			if state and state.tiles[i] == "hidden" then
+				tile.BackgroundColor3 = C.PanelLight
+			end
+		end)
+		tiles[i] = { Button = tile, Stroke = stroke }
+	end
+
+	-- Side panel: multipliers and buttons
+	local side = Kit.make("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(gridSize + 34, 0),
+		Size = UDim2.new(1, -(gridSize + 34), 0, gridSize + 20),
+		Parent = body,
+	})
+	local function info(y: number, title: string)
+		Kit.label(title, {
+			Size = UDim2.new(1, 0, 0, 16),
+			Position = UDim2.fromOffset(0, y),
+			TextColor3 = C.SapphireLight,
+			MaxTextSize = 14,
+			Parent = side,
+		})
+		return Kit.label("", {
+			Size = UDim2.new(1, 0, 0, 30),
+			Position = UDim2.fromOffset(0, y + 16),
+			TextColor3 = C.Gold,
+			Font = Kit.TitleFont,
+			MaxTextSize = 26,
+			Parent = side,
+		})
+	end
+	local currentLabel = info(0, "MULTIPLIER")
+	local nextLabel = info(56, "NEXT GEM")
+	local gemsLabel = info(112, "GEMS FOUND")
+
+	-- Mine count picker (between rounds)
+	local mineBox = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		Position = UDim2.fromOffset(0, 176),
+		Size = UDim2.new(1, 0, 0, 44),
+		Parent = side,
+	}, { Kit.corner(10), Kit.stroke(C.Sapphire, 2) })
+	local mineLabel = Kit.label("", {
+		Size = UDim2.new(1, -88, 1, -8),
+		Position = UDim2.fromOffset(44, 4),
+		MaxTextSize = 20,
+		Parent = mineBox,
+	})
+	local function renderMines()
+		mineLabel.Text = "💣 " .. mines .. (if mines == 1 then " MINE" else " MINES")
+	end
+	local function stepMines(delta: number)
+		mines = math.clamp(mines + delta, MC.MinMines, MC.MaxMines)
+		renderMines()
+	end
+	Kit.button("-", C.Sapphire, function()
+		stepMines(-1)
+	end, { Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(4, 4), Parent = mineBox })
+	Kit.button("+", C.Sapphire, function()
+		stepMines(1)
+	end, { Size = UDim2.fromOffset(36, 36), Position = UDim2.new(1, -40, 0, 4), Parent = mineBox })
+	renderMines()
+
+	local cashOut = Kit.button("CASH OUT", C.Gold, function()
+		task.spawn(act, "CashOut")
+	end, {
+		Size = UDim2.new(1, 0, 0, 64),
+		Position = UDim2.fromOffset(0, 228),
+		TextColor3 = C.Black,
+		Font = Kit.TitleFont,
+		Visible = false,
+		Parent = side,
+	})
+
+	local result = Kit.label("Pick your mines, set your bet and press START", {
+		Size = UDim2.new(1, 0, 0, 28),
+		Position = UDim2.fromOffset(0, gridSize + 28),
+		MaxTextSize = 20,
+		Parent = body,
+	})
+	local bet = Kit.betSelector(body, MC.MinBet, MC.MaxBet, 1, { Position = UDim2.fromOffset(0, gridSize + 62) })
+	local start = Kit.button("START", Color3.fromRGB(30, 140, 70), function()
+		task.spawn(act, "Start", bet.Get(), mines)
+	end, {
+		Size = UDim2.new(1, -232, 0, 44),
+		Position = UDim2.fromOffset(232, gridSize + 62),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+	Kit.label("More mines = bigger multipliers · Returns " .. math.floor(MC.Edge * 100) .. "% on average", {
+		Size = UDim2.new(1, 0, 0, 16),
+		Position = UDim2.fromOffset(0, gridSize + 114),
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 14,
+		Parent = body,
+	})
+
+	local LOOKS = {
+		hidden = { Color = C.PanelLight, Text = "", Stroke = C.Sapphire, Transparency = 0 },
+		gem = { Color = Color3.fromRGB(20, 110, 70), Text = "💎", Stroke = Color3.fromRGB(120, 255, 170), Transparency = 0 },
+		mine = { Color = Color3.fromRGB(170, 25, 40), Text = "💣", Stroke = Color3.fromRGB(255, 160, 160), Transparency = 0 },
+		hiddenGem = { Color = C.Panel, Text = "💎", Stroke = C.PanelLight, Transparency = 0.6 },
+		hiddenMine = { Color = C.Panel, Text = "💣", Stroke = C.PanelLight, Transparency = 0.3 },
+	}
+
+	local function render(s, revealed: number?)
+		state = s
+		for i, t in tiles do
+			local look = LOOKS[s.tiles[i]] or LOOKS.hidden
+			t.Button.BackgroundColor3 = look.Color
+			t.Button.Text = look.Text
+			t.Button.TextTransparency = look.Transparency
+			t.Stroke.Color = look.Stroke
+		end
+		if revealed and tiles[revealed] then
+			Kit.pop(tiles[revealed].Button)
+		end
+
+		local playing = s.phase == "Playing"
+		currentLabel.Text = if s.safe > 0 then string.format("%.2fx", s.multiplier) else "1.00x"
+		nextLabel.Text = if playing and s.nextMultiplier then string.format("%.2fx", s.nextMultiplier) else "—"
+		gemsLabel.Text = string.format("%d / %d", s.safe, MC.Tiles - s.mines)
+		mineBox.Visible = not playing
+		cashOut.Visible = playing
+		Kit.setEnabled(cashOut, s.safe > 0)
+		cashOut.Text = if s.safe > 0 then "CASH OUT\n💎 " .. Util.FormatChips(s.cashOut) else "FLIP A TILE"
+		bet.Frame.Visible = not playing
+		start.Visible = not playing
+
+		if playing then
+			result.TextColor3 = C.White
+			result.Text = if s.safe == 0 then "Flip a tile. Avoid the mines!" else "Keep going or cash out?"
+		elseif s.result then
+			result.TextColor3 = if s.payout > 0 then C.Gold else Color3.fromRGB(255, 140, 140)
+			result.Text = s.result
+		end
+	end
+
+	act = function(action: string, a: any, b: any)
+		if busy then
+			return
+		end
+		busy = true
+		local s = ctx.Remotes.Mines:InvokeServer(action, a, b)
+		busy = false
+		if not s or not s.ok then
+			result.TextColor3 = Color3.fromRGB(255, 140, 140)
+			result.Text = if s then s.message else "Something went wrong"
+			return
+		end
+		if action == "Start" then
+			Sounds.Play("Chip")
+		end
+		render(s, if action == "Reveal" then a else nil)
+		if action == "Reveal" then
+			if s.lost > 0 then
+				Sounds.Play("Lose")
+			elseif s.phase == "Idle" and s.payout > 0 then
+				Sounds.Play("BigWin")
+			else
+				Sounds.Play("Coins", 1 + math.min(s.safe, 12) * 0.04)
+			end
+		elseif action == "CashOut" and s.payout > 0 then
+			Sounds.Play(if s.payout >= s.bet * 10 then "BigWin" else "Win")
+		end
+		if action == "View" and s.mines then
+			mines = s.mines
+			renderMines()
+		end
+	end
+
+	return {
+		Panel = panel,
+		Open = function()
+			task.spawn(act, "View")
+		end,
+		Busy = function()
+			return busy
+		end,
+	}
+end
+
+return MinesUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX39"><Properties><string name="Name">ModeUI</string><ProtectedString name="Source"><![CDATA[-- "How do you want to play?" Shown when you pick Blackjack or Hold'em on the
 -- main menu: against the house, or against other players.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -5686,7 +6670,251 @@ end
 
 return ModeUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX35"><Properties><string name="Name">PokerUI</string><ProtectedString name="Source"><![CDATA[-- Texas Hold'em window: you against three house players.
+<Item class="ModuleScript" referent="RBX40"><Properties><string name="Name">PlinkoUI</string><ProtectedString name="Source"><![CDATA[-- Plinko window: a peg pyramid, 13 slots and a DROP button. The server picks
+-- the ball's path; this window bounces the ball down that path peg by peg.
+-- Several balls can be in the air at once.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Kit = require(script.Parent.UIKit)
+local Sounds = require(script.Parent.Sounds)
+
+local C = Kit.Colors
+local PC = Config.Plinko
+local ROWS = PC.Rows
+
+local BOARD_W, DX, DY, TOP = 560, 40, 29, 26
+local BALL = 16
+local STEP_TIME = 0.11
+
+local PlinkoUI = {}
+
+-- Slot colour from hot (edges, big multipliers) to cold (middle).
+local function slotColor(multiplier: number): Color3
+	if multiplier >= 10 then
+		return Color3.fromRGB(230, 40, 70)
+	elseif multiplier >= 3 then
+		return Color3.fromRGB(240, 110, 40)
+	elseif multiplier >= 1.5 then
+		return Color3.fromRGB(240, 180, 40)
+	elseif multiplier >= 1 then
+		return Color3.fromRGB(120, 190, 60)
+	end
+	return Color3.fromRGB(60, 120, 200)
+end
+
+local function formatMultiplier(m: number): string
+	if m == math.floor(m) then
+		return tostring(m) .. "x"
+	end
+	local text = string.format("%.2f", m):gsub("0+$", "") -- 1.10 -> 1.1, 0.35 stays
+	return text .. "x"
+end
+
+function PlinkoUI.new(ctx)
+	local panel = Kit.panel(ctx.Gui, "🔻 PLINKO 🔻", 620, 610, C.SapphireLight)
+	local body = panel.Body
+	local risk = "Medium"
+	local inFlight = 0
+	local riskButtons = {}
+
+	local board = Kit.make("Frame", {
+		BackgroundColor3 = C.SapphireDark,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 0),
+		Size = UDim2.fromOffset(BOARD_W + 28, TOP + ROWS * DY + 44),
+		ClipsDescendants = true,
+		Parent = body,
+	}, { Kit.corner(14), Kit.stroke(C.Sapphire, 2) })
+	local cx = (BOARD_W + 28) / 2
+
+	-- Pegs: row r has r + 3 pegs
+	local pegs = {}
+	for r = 0, ROWS - 1 do
+		pegs[r] = {}
+		for j = 0, r + 2 do
+			local x = cx + (j - 1 - r / 2) * DX
+			local peg = Kit.make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(x, TOP + r * DY),
+				Size = UDim2.fromOffset(8, 8),
+				BackgroundColor3 = Color3.fromRGB(220, 230, 255),
+				BorderSizePixel = 0,
+				Parent = board,
+			}, { Kit.corner(4) })
+			pegs[r][j] = peg
+		end
+	end
+
+	-- Slots along the bottom
+	local slots = {}
+	local slotY = TOP + ROWS * DY + 4
+	for i = 0, ROWS do
+		local slot = Kit.make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromOffset(cx + (i - ROWS / 2) * DX, slotY),
+			Size = UDim2.fromOffset(DX - 4, 28),
+			Parent = board,
+		}, { Kit.corner(6) })
+		local label = Kit.label("", {
+			Size = UDim2.new(1, -2, 1, -4),
+			Position = UDim2.fromOffset(1, 2),
+			TextColor3 = C.Black,
+			MaxTextSize = 13,
+			Parent = slot,
+		})
+		slots[i] = { Frame = slot, Label = label }
+	end
+	local function paintSlots()
+		for i, m in PC.Multipliers[risk] do
+			local slot = slots[i - 1]
+			slot.Frame.BackgroundColor3 = slotColor(m)
+			slot.Label.Text = formatMultiplier(m)
+		end
+	end
+
+	local result = Kit.label("Pick a risk, set your bet and DROP!", {
+		Size = UDim2.new(1, 0, 0, 26),
+		Position = UDim2.fromOffset(0, TOP + ROWS * DY + 52),
+		MaxTextSize = 20,
+		Parent = body,
+	})
+
+	local controlsY = TOP + ROWS * DY + 84
+	local bet = Kit.betSelector(body, PC.MinBet, PC.MaxBet, 1, { Position = UDim2.fromOffset(0, controlsY) })
+
+	for i, name in { "Low", "Medium", "High" } do
+		riskButtons[name] = Kit.button(name:upper(), C.Sapphire, function()
+			if inFlight > 0 then
+				return -- the slots must not change under a falling ball
+			end
+			risk = name
+			for key, b in riskButtons do
+				b.BackgroundTransparency = if key == risk then 0 else 0.55
+			end
+			paintSlots()
+		end, {
+			Size = UDim2.fromOffset(78, 44),
+			Position = UDim2.fromOffset(230 + (i - 1) * 84, controlsY),
+			Parent = body,
+		})
+	end
+	for key, b in riskButtons do
+		b.BackgroundTransparency = if key == risk then 0 else 0.55
+	end
+
+	-- Bounce one ball down its path, then light up the slot it lands in.
+	local function animate(res)
+		local ball = Kit.make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Size = UDim2.fromOffset(BALL, BALL),
+			Position = UDim2.fromOffset(cx, TOP - 12),
+			BackgroundColor3 = C.Gold,
+			ZIndex = 3,
+			Parent = board,
+		}, { Kit.corner(BALL / 2), Kit.stroke(Color3.new(1, 1, 1), 1.5) })
+		local rights = 0
+		for r = 0, ROWS - 1 do
+			-- Land on top of this row's peg
+			local x = cx + (rights - r / 2) * DX
+			local tween = TweenService:Create(ball, TweenInfo.new(STEP_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Position = UDim2.fromOffset(x, TOP + r * DY - 3),
+			})
+			tween:Play()
+			tween.Completed:Wait()
+			local peg = pegs[r][rights + 1]
+			if peg then
+				peg.BackgroundColor3 = C.Gold
+				task.delay(0.15, function()
+					peg.BackgroundColor3 = Color3.fromRGB(220, 230, 255)
+				end)
+			end
+			Sounds.Play("BallTick", 1.4)
+			rights += res.path[r + 1]
+		end
+		local slotX = cx + (rights - ROWS / 2) * DX
+		local fall = TweenService:Create(ball, TweenInfo.new(STEP_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.fromOffset(slotX, slotY + 10),
+		})
+		fall:Play()
+		fall.Completed:Wait()
+		ball:Destroy()
+
+		local slot = slots[res.slot]
+		if slot then
+			Kit.pop(slot.Frame)
+		end
+		local text = formatMultiplier(res.multiplier) .. "  ·  " .. (if res.payout > 0 then "+" .. Util.FormatChips(res.payout) else "no win")
+		result.Text = text
+		result.TextColor3 = if res.payout > res.bet then C.Gold elseif res.payout > 0 then C.White else Color3.fromRGB(255, 140, 140)
+		if res.multiplier >= 10 then
+			Sounds.Play("BigWin")
+		elseif res.payout > res.bet then
+			Sounds.Play("Win")
+		end
+	end
+
+	local requesting = false
+	local function drop()
+		if requesting then
+			return
+		end
+		requesting = true
+		ctx.HUD:Freeze()
+		local res = ctx.Remotes.Plinko:InvokeServer(bet.Get(), risk)
+		requesting = false
+		if not res or not res.ok then
+			if inFlight == 0 then
+				ctx.HUD:Unfreeze()
+			end
+			result.TextColor3 = Color3.fromRGB(255, 140, 140)
+			result.Text = if res then res.message else "Something went wrong"
+			return
+		end
+		Sounds.Play("Chip")
+		inFlight += 1
+		animate(res)
+		inFlight -= 1
+		if inFlight == 0 then
+			ctx.HUD:Unfreeze()
+		end
+	end
+
+	local dropButton = Kit.button("DROP", Color3.fromRGB(30, 140, 70), function()
+		task.spawn(drop)
+	end, {
+		Size = UDim2.new(1, -490, 0, 44),
+		Position = UDim2.fromOffset(490, controlsY),
+		Font = Kit.TitleFont,
+		Parent = body,
+	})
+	Kit.stroke(C.Gold, 2).Parent = dropButton
+
+	Kit.label("Higher risk: bigger edges, smaller middle · Every risk level returns about 96%", {
+		Size = UDim2.new(1, 0, 0, 16),
+		Position = UDim2.fromOffset(0, controlsY + 52),
+		TextColor3 = Color3.fromRGB(170, 180, 210),
+		MaxTextSize = 14,
+		Parent = body,
+	})
+
+	paintSlots()
+
+	return {
+		Panel = panel,
+		Open = function() end,
+		Busy = function()
+			return inFlight > 0 or requesting
+		end,
+	}
+end
+
+return PlinkoUI
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX41"><Properties><string name="Name">PokerUI</string><ProtectedString name="Source"><![CDATA[-- Texas Hold'em window: you against three house players.
 -- The server decides everything; this window draws the table and plays back
 -- each step (bot actions, cards being dealt) with a short pause between them.
 local Players = game:GetService("Players")
@@ -6277,7 +7505,7 @@ end
 
 return PokerUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX36"><Properties><string name="Name">PvPLobbyUI</string><ProtectedString name="Source"><![CDATA[-- The vs-players lobby for a game: choose a stake, then QUICK MATCH with
+<Item class="ModuleScript" referent="RBX42"><Properties><string name="Name">PvPLobbyUI</string><ProtectedString name="Source"><![CDATA[-- The vs-players lobby for a game: choose a stake, then QUICK MATCH with
 -- anyone waiting at that stake, or invite someone in the server.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -6419,7 +7647,7 @@ end
 
 return PvPLobbyUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX37"><Properties><string name="Name">PvPPokerUI</string><ProtectedString name="Source"><![CDATA[-- Hold'em against real players. The server pushes the table state whenever
+<Item class="ModuleScript" referent="RBX43"><Properties><string name="Name">PvPPokerUI</string><ProtectedString name="Source"><![CDATA[-- Hold'em against real players. The server pushes the table state whenever
 -- anything changes; this window draws it with you always at the bottom.
 -- Closing the window leaves the table (folding if you're in a hand).
 local Players = game:GetService("Players")
@@ -6894,7 +8122,7 @@ end
 
 return PvPPokerUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX38"><Properties><string name="Name">RacingUI</string><ProtectedString name="Source"><![CDATA[-- Electric Derby betting window: live odds, countdown, race progress and your bets.
+<Item class="ModuleScript" referent="RBX44"><Properties><string name="Name">RacingUI</string><ProtectedString name="Source"><![CDATA[-- Electric Derby betting window: live odds, countdown, race progress and your bets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -7143,7 +8371,7 @@ end
 
 return RacingUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX39"><Properties><string name="Name">RouletteUI</string><ProtectedString name="Source"><![CDATA[-- Roulette window: a clickable betting layout, chip picker, spin and history.
+<Item class="ModuleScript" referent="RBX45"><Properties><string name="Name">RouletteUI</string><ProtectedString name="Source"><![CDATA[-- Roulette window: a clickable betting layout, chip picker, spin and history.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -7454,7 +8682,7 @@ end
 
 return RouletteUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX40"><Properties><string name="Name">ShopUI</string><ProtectedString name="Source"><![CDATA[-- Sapphire Boutique window: browse titles, card backs, table felts and the
+<Item class="ModuleScript" referent="RBX46"><Properties><string name="Name">ShopUI</string><ProtectedString name="Source"><![CDATA[-- Sapphire Boutique window: browse titles, card backs, table felts and the
 -- VIP pass, buy them with chips and equip / unequip what you own.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -7813,7 +9041,7 @@ end
 
 return ShopUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX41"><Properties><string name="Name">SlotsUI</string><ProtectedString name="Source"><![CDATA[-- Slot machine window: spinning reels, bet selector, paytable.
+<Item class="ModuleScript" referent="RBX47"><Properties><string name="Name">SlotsUI</string><ProtectedString name="Source"><![CDATA[-- Slot machine window: spinning reels, bet selector, paytable.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -8003,7 +9231,7 @@ end
 
 return SlotsUI
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX42"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Plays the game's sound effects (all on the client, so each player only
+<Item class="ModuleScript" referent="RBX48"><Properties><string name="Name">Sounds</string><ProtectedString name="Source"><![CDATA[-- Plays the game's sound effects (all on the client, so each player only
 -- hears their own games). IDs live in Config.Sounds.
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8109,7 +9337,7 @@ end
 
 return Sounds
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX43"><Properties><string name="Name">UIKit</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the game's UI in code.
+<Item class="ModuleScript" referent="RBX49"><Properties><string name="Name">UIKit</string><ProtectedString name="Source"><![CDATA[-- Small helpers for building the game's UI in code.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -8402,7 +9630,7 @@ end
 
 return Kit
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX44"><Properties><string name="Name">VIPUI</string><ProtectedString name="Source"><![CDATA[-- VIP Lounge window (pass holders only): Diamond slots, high limit blackjack,
+<Item class="ModuleScript" referent="RBX50"><Properties><string name="Name">VIPUI</string><ProtectedString name="Source"><![CDATA[-- VIP Lounge window (pass holders only): Diamond slots, high limit blackjack,
 -- high stakes poker and the VIP bar's free daily chips.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

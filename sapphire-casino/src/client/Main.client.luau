@@ -10,7 +10,7 @@ local player = Players.LocalPlayer
 local remoteFolder = ReplicatedStorage:WaitForChild("Remotes")
 
 local Remotes = {}
-for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "PvP", "Notify", "RaceState", "RaceProgress", "PvPEvent" } do
+for _, name in { "SlotsSpin", "Blackjack", "RouletteSpin", "Poker", "RaceBet", "ClaimBonus", "GetState", "Shop", "PvP", "Plinko", "HiLo", "Mines", "Notify", "RaceState", "RaceProgress", "PvPEvent" } do
 	Remotes[name] = remoteFolder:WaitForChild(name)
 end
 
@@ -108,6 +108,9 @@ games.Slots = require(script.Parent.SlotsUI).new(ctx)
 games.Blackjack = require(script.Parent.BlackjackUI).new(ctx)
 games.Roulette = require(script.Parent.RouletteUI).new(ctx)
 games.Poker = require(script.Parent.PokerUI).new(ctx)
+games.Plinko = require(script.Parent.PlinkoUI).new(ctx)
+games.HiLo = require(script.Parent.HiLoUI).new(ctx)
+games.Mines = require(script.Parent.MinesUI).new(ctx)
 games.Racing = require(script.Parent.RacingUI).new(ctx)
 games.Cashier = require(script.Parent.CashierUI).new(ctx)
 games.Leaderboard = require(script.Parent.LeaderboardUI).new(ctx)

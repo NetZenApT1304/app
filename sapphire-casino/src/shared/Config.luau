@@ -79,6 +79,43 @@ Config.Poker = {
 	},
 }
 
+-- Plinko: the ball bounces left or right at each of 12 rows (50/50), so it
+-- lands in one of 13 slots. Every risk level returns about 96%.
+Config.Plinko = {
+	MinBet = 1,
+	MaxBet = 1000,
+	Rows = 12,
+	DropCooldown = 0.25, -- seconds between balls
+	Multipliers = {
+		Low = { 9, 3, 1.6, 1.3, 1.1, 0.9, 0.6, 0.9, 1.1, 1.3, 1.6, 3, 9 },
+		Medium = { 33, 11, 4, 2, 1.1, 0.5, 0.35, 0.5, 1.1, 2, 4, 11, 33 },
+		High = { 170, 24, 8, 2, 0.6, 0.2, 0.2, 0.2, 0.6, 2, 8, 24, 170 },
+	},
+}
+
+-- Higher or Lower: guess whether the next card is higher-or-same or
+-- lower-or-same (ace low, king high). Each right guess multiplies your pot by
+-- Edge / chance, so every guess returns 97%. Cash out whenever you like.
+Config.HiLo = {
+	MinBet = 1,
+	MaxBet = 1000,
+	Edge = 0.97,
+	MaxMultiplier = 1000, -- the pot cashes out automatically at this many times the bet
+}
+
+-- Mines: a 5x5 grid hides some mines. Every safe tile you flip raises your
+-- multiplier; hit a mine and the bet is lost. Returns 97% at every step.
+Config.Mines = {
+	MinBet = 1,
+	MaxBet = 1000,
+	Tiles = 25,
+	MinMines = 1,
+	MaxMines = 24,
+	DefaultMines = 3,
+	Edge = 0.97,
+	MaxMultiplier = 5000,
+}
+
 -- Player vs player: real-player Hold'em tables and Blackjack Duels.
 -- Chips just move between players: there's no house cut.
 Config.PvP = {

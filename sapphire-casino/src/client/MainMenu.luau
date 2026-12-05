@@ -17,7 +17,7 @@ local Cosmetics = require(script.Parent.Cosmetics)
 local C = Kit.Colors
 local player = Players.LocalPlayer
 
-local DESIGN = Vector2.new(1100, 540) -- size the menu is laid out at, then scaled to fit
+local DESIGN = Vector2.new(1100, 590) -- size the menu is laid out at, then scaled to fit
 local SUITS = { "♠", "♥", "♦", "♣", "💎" }
 
 local MainMenu = {}
@@ -103,22 +103,22 @@ local function tile(parent: Instance, def, order: number, onClick: () -> ())
 	local scale = Kit.make("UIScale", { Parent = btn })
 
 	Kit.label(def.Icon, {
-		Size = UDim2.fromOffset(86, 86),
-		Position = UDim2.new(0, 14, 0.5, -43),
-		MaxTextSize = 70,
+		Size = UDim2.fromOffset(72, 72),
+		Position = UDim2.new(0, 14, 0.5, -36),
+		MaxTextSize = 58,
 		Parent = btn,
 	})
 	Kit.label(def.Name, {
-		Size = UDim2.new(1, -124, 0, 36),
-		Position = UDim2.fromOffset(110, 22),
+		Size = UDim2.new(1, if def.Badge then -196 else -110, 0, 32),
+		Position = UDim2.fromOffset(96, 14),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Font = Kit.TitleFont,
 		MaxTextSize = 30,
 		Parent = btn,
 	})
 	local tagline = Kit.label(def.Tagline, {
-		Size = UDim2.new(1, -124, 0, 36),
-		Position = UDim2.fromOffset(110, 58),
+		Size = UDim2.new(1, -110, 0, 34),
+		Position = UDim2.fromOffset(96, 46),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
@@ -241,13 +241,13 @@ function MainMenu.new(ctx)
 	-- Game tiles
 	local grid = Kit.make("Frame", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 100),
-		Size = UDim2.new(1, 0, 0, 308),
+		Position = UDim2.fromOffset(0, 84),
+		Size = UDim2.new(1, 0, 0, 388),
 		Parent = content,
 	}, {
 		Kit.make("UIGridLayout", {
-			CellSize = UDim2.fromOffset(356, 146),
-			CellPadding = UDim2.fromOffset(16, 16),
+			CellSize = UDim2.fromOffset(356, 120),
+			CellPadding = UDim2.fromOffset(16, 14),
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
@@ -293,6 +293,36 @@ function MainMenu.new(ctx)
 			Bottom = Color3.fromRGB(35, 12, 70),
 			Badge = "👥 PVP",
 			BadgeColor = Color3.fromRGB(200, 30, 120),
+		},
+		{
+			Game = "Plinko",
+			Icon = "🔻",
+			Name = "PLINKO",
+			Tagline = "Drop the ball. The edges pay up to 170x!",
+			Top = Color3.fromRGB(230, 90, 40),
+			Bottom = Color3.fromRGB(90, 25, 10),
+			Badge = "✨ NEW",
+			BadgeColor = Color3.fromRGB(30, 150, 70),
+		},
+		{
+			Game = "HiLo",
+			Icon = "⬆️",
+			Name = "HIGHER OR LOWER",
+			Tagline = "Call the next card and build your streak.",
+			Top = Color3.fromRGB(40, 150, 200),
+			Bottom = Color3.fromRGB(10, 45, 80),
+			Badge = "✨ NEW",
+			BadgeColor = Color3.fromRGB(30, 150, 70),
+		},
+		{
+			Game = "Mines",
+			Icon = "💣",
+			Name = "MINES",
+			Tagline = "Find the gems, dodge the mines, cash out!",
+			Top = Color3.fromRGB(70, 80, 100),
+			Bottom = Color3.fromRGB(18, 20, 32),
+			Badge = "✨ NEW",
+			BadgeColor = Color3.fromRGB(30, 150, 70),
 		},
 		{
 			Game = "Racing",
@@ -372,7 +402,7 @@ function MainMenu.new(ctx)
 	-- Bottom bar
 	local bar = Kit.make("Frame", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 430),
+		Position = UDim2.fromOffset(0, 492),
 		Size = UDim2.new(1, 0, 0, 60),
 		Parent = content,
 	}, {
@@ -410,7 +440,7 @@ function MainMenu.new(ctx)
 
 	Kit.label("Chips are free and just for fun. They can't be bought, traded or cashed out.", {
 		Size = UDim2.new(1, 0, 0, 20),
-		Position = UDim2.fromOffset(0, 506),
+		Position = UDim2.fromOffset(0, 566),
 		TextColor3 = Color3.fromRGB(150, 165, 210),
 		MaxTextSize = 15,
 		Parent = content,
